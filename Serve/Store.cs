@@ -158,10 +158,10 @@ internal sealed partial class Store(string dbPath, string root, string modelsDir
         s.id, s.path, p.name as pack, s.type, s.category, s.role, s.genre, s.bpm, s.key, s.root_note,
         s.bars, s.duration_s, s.tags, s.mood, s.mood_theme, s.instruments, s.lyrics, s.has_words, s.midi_path,
         s.notes_midi_path, s.drum_midi_path, s.kick_pattern, s.snare_pattern, s.hihat_pattern,
-        s.root_pc, s.root_midi, s.root_conf, s.decay_ms, s.tail_ms, s.brightness
+        s.root_pc, s.root_midi, s.root_cents, s.root_conf, s.decay_ms, s.tail_ms, s.brightness
         """;
 
-    static readonly string[] Plain = ["type", "category", "role", "genre", "bpm", "key", "root_note", "root_midi", "root_conf", "decay_ms", "tail_ms", "brightness", "bars", "tags", "mood", "mood_theme", "instruments"];
+    static readonly string[] Plain = ["type", "category", "role", "genre", "bpm", "key", "root_note", "root_midi", "root_cents", "root_conf", "decay_ms", "tail_ms", "brightness", "bars", "tags", "mood", "mood_theme", "instruments"];
 
     /// <summary>One result row in the compact form the tools return.</summary>
     public JsonObject Compact(SqliteDataReader r, float? score = null, string? tuneTo = null)

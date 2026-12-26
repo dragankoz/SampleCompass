@@ -50,10 +50,12 @@ internal sealed record Filters(
         if (FourOnTheFloor is { } f4) w.Add($"coalesce(s.four_on_the_floor, 0) = {P(f4 ? 1 : 0)}");
         if (HasMidi is { } hm)
             w.Add($"(s.notes_midi_path is not null or s.drum_midi_path is not null or s.midi_path is not null) = {P(hm ? 1 : 0)}");
-        // decay_ms is null for sustained sounds (they never fall 20 dB below the peak), so either limit leaves them out.
+        // decay_ms is null when a sound ends before it falls 20 dB below its peak: sustained, or simply cut short.
+        // Its length stands in then, so a 150 ms kick counts as short and a held 808 as long.
+        const string decay = "coalesce(s.decay_ms, s.duration_s * 1000)";
         if (MinDecay > MaxDecay) throw new McpException("min_decay_ms is larger than max_decay_ms");
-        if (MinDecay is { } nd) w.Add($"s.decay_ms >= {P(nd)}");
-        if (MaxDecay is { } xd) w.Add($"s.decay_ms <= {P(xd)}");
+        if (MinDecay is { } nd) w.Add($"{decay} >= {P(nd)}");
+        if (MaxDecay is { } xd) w.Add($"{decay} <= {P(xd)}");
         if (MinBrightness is < 0 or > 1 || MaxBrightness is < 0 or > 1) throw new McpException("brightness limits must be 0-1");
         if (MinBrightness > MaxBrightness) throw new McpException("min_brightness is larger than max_brightness");
         if (MinBrightness is { } nb) w.Add($"s.brightness >= {P(nb)}");

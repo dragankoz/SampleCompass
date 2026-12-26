@@ -33,11 +33,11 @@ internal sealed class SampleTools(Store store)
     const string D_Lyrics = "true: only vocals with real sung/spoken words; false: exclude them";
     const string D_Four = "Drum loops with a four-on-the-floor kick";
     const string D_Midi = "Only samples that have a transcribed MIDI file (notes or drums)";
-    const string D_MinDecay = "Minimum decay in ms (peak to -20 dB; sustained sounds have none and are left out)";
-    const string D_MaxDecay = "Maximum decay in ms (peak to -20 dB), e.g. 300 for short kicks; sustained sounds are left out";
+    const string D_MinDecay = "Minimum decay in ms (peak to -20 dB; sounds that never fall that far count by their length)";
+    const string D_MaxDecay = "Maximum decay in ms (peak to -20 dB; sounds that never fall that far count by their length), e.g. 300 for short kicks";
     const string D_MinBright = "Minimum brightness, 0 (dark, 100 Hz) to 1 (bright, 8 kHz)";
     const string D_MaxBright = "Maximum brightness, 0-1; compare within one category (kicks are all low, hats all high)";
-    const string D_Tune = "Only sounds whose root note can be transposed to this note, e.g. 'F'; results get tune_shift in semitones";
+    const string D_Tune = "Only one-shots whose root note can be transposed to this note, e.g. 'F' (loops have no root note: use key); results get tune_shift in semitones";
     const string D_TuneRange = "Largest transposition for tune_to, 0-6 semitones";
     const string D_Sample = "Sample id, or its file path (Windows, WSL or relative to the library root)";
 

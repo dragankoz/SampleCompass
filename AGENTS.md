@@ -140,9 +140,10 @@ All read-only. Filters shared by the search tools: `type` (loop / one-shot), `ca
 `pack` (part of the name), `bpm` + `bpm_tolerance` (default 2) + `half_double`, `key` (`Am`, `F# minor`,
 `Eb major`, `8A`) + `compatible_keys` (same, ±1 on the Camelot wheel, relative), `root_note`, `min_duration_s`,
 `max_duration_s`, `bars`, `has_lyrics`, `four_on_the_floor`, `has_midi` (`similar_samples` lacks the last four),
-`min_decay_ms` / `max_decay_ms` (peak to -20 dB; sustained sounds have no decay and are left out), `min_brightness` /
+`min_decay_ms` / `max_decay_ms` (peak to -20 dB; sounds that never fall that far count by their length), `min_brightness` /
 `max_brightness` (0 dark to 1 bright), `tune_to` + `tune_range` (default 2: root note within that many semitones of a
-note; results get `tune_shift`, the transposition to apply).
+note, so one-shots only, because loops have no root note; results get `tune_shift`, the semitones to transpose, and
+`root_cents`, how far the sound measures from its root note).
 
 | Tool | Use |
 |---|---|
