@@ -139,7 +139,10 @@ can load them directly.
 All read-only. Filters shared by the search tools: `type` (loop / one-shot), `category`, `role`, `genre`,
 `pack` (part of the name), `bpm` + `bpm_tolerance` (default 2) + `half_double`, `key` (`Am`, `F# minor`,
 `Eb major`, `8A`) + `compatible_keys` (same, ±1 on the Camelot wheel, relative), `root_note`, `min_duration_s`,
-`max_duration_s`, `bars`, `has_lyrics`, `four_on_the_floor`, `has_midi`.
+`max_duration_s`, `bars`, `has_lyrics`, `four_on_the_floor`, `has_midi` (`similar_samples` lacks the last four),
+`min_decay_ms` / `max_decay_ms` (peak to -20 dB; sustained sounds have no decay and are left out), `min_brightness` /
+`max_brightness` (0 dark to 1 bright), `tune_to` + `tune_range` (default 2: root note within that many semitones of a
+note; results get `tune_shift`, the transposition to apply).
 
 | Tool | Use |
 |---|---|
@@ -157,6 +160,7 @@ confidence values and, when present, `midi.notes` / `midi.drums` (transcribed MI
 ### Example requests in Claude
 - "Find dark techno kick one-shots with a short tail."
 - "Show me 124 BPM house drum loops that are four on the floor."
+- "Dark kick one-shots with a decay under 300 ms that I can tune to F."
 - "Vocal loops with lyrics in A minor or a compatible key, around 128 BPM (half time is fine)."
 - "Find something that sounds like a warm detuned analog pad." / "…a crunchy breakbeat with vinyl noise."
 - "Give me 10 samples that sound like `<path or id from a previous result>`, from other packs."
@@ -246,4 +250,4 @@ Rebuild the ONNX model if it is missing (in WSL, from `~/sample-analyzer`):
 - The earlier Python MCP server in sample-analyzer was removed; this C# server replaces it with the same tool names
   and parameters.
 - Ideas: tool for the review queue; "more like these several samples" (average of vectors); returning a short
-  audio preview path; filtering on loudness/brightness in `search_samples`.
+  audio preview path; filtering on loudness in `search_samples`.

@@ -33,6 +33,12 @@ internal sealed class SampleTools(Store store)
     const string D_Lyrics = "true: only vocals with real sung/spoken words; false: exclude them";
     const string D_Four = "Drum loops with a four-on-the-floor kick";
     const string D_Midi = "Only samples that have a transcribed MIDI file (notes or drums)";
+    const string D_MinDecay = "Minimum decay in ms (peak to -20 dB; sustained sounds have none and are left out)";
+    const string D_MaxDecay = "Maximum decay in ms (peak to -20 dB), e.g. 300 for short kicks; sustained sounds are left out";
+    const string D_MinBright = "Minimum brightness, 0 (dark, 100 Hz) to 1 (bright, 8 kHz)";
+    const string D_MaxBright = "Maximum brightness, 0-1; compare within one category (kicks are all low, hats all high)";
+    const string D_Tune = "Only sounds whose root note can be transposed to this note, e.g. 'F'; results get tune_shift in semitones";
+    const string D_TuneRange = "Largest transposition for tune_to, 0-6 semitones";
     const string D_Sample = "Sample id, or its file path (Windows, WSL or relative to the library root)";
 
     static int Limit(int n) => n is < 1 or > MaxLimit ? throw new McpException($"limit must be 1-{MaxLimit}") : n;
@@ -78,11 +84,15 @@ internal sealed class SampleTools(Store store)
         [Description(D_Key)] string? key = null, [Description(D_Compat)] bool compatible_keys = false, [Description(D_Root)] string? root_note = null,
         [Description(D_MinDur)] double? min_duration_s = null, [Description(D_MaxDur)] double? max_duration_s = null, [Description(D_Bars)] double? bars = null,
         [Description(D_Lyrics)] bool? has_lyrics = null, [Description(D_Four)] bool? four_on_the_floor = null, [Description(D_Midi)] bool? has_midi = null,
+        [Description(D_MinDecay)] double? min_decay_ms = null, [Description(D_MaxDecay)] double? max_decay_ms = null,
+        [Description(D_MinBright)] double? min_brightness = null, [Description(D_MaxBright)] double? max_brightness = null,
+        [Description(D_Tune)] string? tune_to = null, [Description(D_TuneRange)] int tune_range = 2,
         [Description("relevance, bpm, duration, name or random")] string sort = "relevance",
         [Description("1-200")] int limit = 25, [Description("Skip this many results")] int offset = 0)
     {
         var (where, args) = new Filters(type, category, role, genre, pack, bpm, bpm_tolerance, half_double, key, compatible_keys, root_note,
-                                        min_duration_s, max_duration_s, bars, has_lyrics, four_on_the_floor, has_midi).Build();
+                                        min_duration_s, max_duration_s, bars, has_lyrics, four_on_the_floor, has_midi,
+                                        min_decay_ms, max_decay_ms, min_brightness, max_brightness, tune_to, tune_range).Build();
         var order = sort switch
         {
             "relevance" or "name" => "s.path", "bpm" => "s.bpm", "duration" => "s.duration_s", "random" => "random()",
@@ -103,7 +113,7 @@ internal sealed class SampleTools(Store store)
         var results = new JsonArray();
         using (var c = Store.Command(db, $"select {Store.RowCols} from {from} where {cond} order by {order} limit {Limit(limit)} offset {Math.Max(0, offset)}", args))
         using (var r = c.ExecuteReader())
-            while (r.Read()) results.Add(store.Compact(r));
+            while (r.Read()) results.Add(store.Compact(r, tuneTo: tune_to));
         return new JsonObject { ["total"] = total, ["offset"] = offset, ["results"] = results };
     }
 
@@ -117,15 +127,19 @@ internal sealed class SampleTools(Store store)
         [Description(D_Key)] string? key = null, [Description(D_Compat)] bool compatible_keys = false, [Description(D_Root)] string? root_note = null,
         [Description(D_MinDur)] double? min_duration_s = null, [Description(D_MaxDur)] double? max_duration_s = null, [Description(D_Bars)] double? bars = null,
         [Description(D_Lyrics)] bool? has_lyrics = null, [Description(D_Four)] bool? four_on_the_floor = null, [Description(D_Midi)] bool? has_midi = null,
+        [Description(D_MinDecay)] double? min_decay_ms = null, [Description(D_MaxDecay)] double? max_decay_ms = null,
+        [Description(D_MinBright)] double? min_brightness = null, [Description(D_MaxBright)] double? max_brightness = null,
+        [Description(D_Tune)] string? tune_to = null, [Description(D_TuneRange)] int tune_range = 2,
         [Description("1-200")] int limit = 20)
     {
         if (string.IsNullOrWhiteSpace(description)) throw new McpException("description is empty");
         var f = new Filters(type, category, role, genre, pack, bpm, bpm_tolerance, half_double, key, compatible_keys, root_note,
-                            min_duration_s, max_duration_s, bars, has_lyrics, four_on_the_floor, has_midi);
+                            min_duration_s, max_duration_s, bars, has_lyrics, four_on_the_floor, has_midi,
+                            min_decay_ms, max_decay_ms, min_brightness, max_brightness, tune_to, tune_range);
         var q = store.EmbedText(description);
         using var db = store.Open();
         var top = store.Nearest("clap", q, AllowedIds(db, f, null), [], Limit(limit));
-        return new JsonObject { ["results"] = Results(db, top) };
+        return new JsonObject { ["results"] = Results(db, top, tune_to) };
     }
 
     [McpServerTool(Name = "similar_samples", ReadOnly = true, Idempotent = true)]
@@ -138,12 +152,16 @@ internal sealed class SampleTools(Store store)
         [Description(D_Bpm)] double? bpm = null, [Description(D_BpmTol)] double bpm_tolerance = 2.0, [Description(D_Half)] bool half_double = false,
         [Description(D_Key)] string? key = null, [Description(D_Compat)] bool compatible_keys = false, [Description(D_Root)] string? root_note = null,
         [Description(D_MinDur)] double? min_duration_s = null, [Description(D_MaxDur)] double? max_duration_s = null,
+        [Description(D_MinDecay)] double? min_decay_ms = null, [Description(D_MaxDecay)] double? max_decay_ms = null,
+        [Description(D_MinBright)] double? min_brightness = null, [Description(D_MaxBright)] double? max_brightness = null,
+        [Description(D_Tune)] string? tune_to = null, [Description(D_TuneRange)] int tune_range = 2,
         [Description("Leave out samples from the same pack")] bool exclude_same_pack = false,
         [Description("1-200")] int limit = 20)
     {
         if (model is not ("clap" or "effnet" or "mert")) throw new McpException("model must be clap, effnet or mert");
         var f = new Filters(type, category, role, genre, pack, bpm, bpm_tolerance, half_double, key, compatible_keys, root_note,
-                            min_duration_s, max_duration_s);
+                            min_duration_s, max_duration_s, MinDecay: min_decay_ms, MaxDecay: max_decay_ms,
+                            MinBrightness: min_brightness, MaxBrightness: max_brightness, TuneTo: tune_to, TuneRange: tune_range);
         using var db = store.Open();
         var (id, packId, md5) = FindSample(db, sample);
         var v = store.VectorOf(model, id) ?? throw new McpException($"no {model} embedding for this sample; try another model");
@@ -157,7 +175,7 @@ internal sealed class SampleTools(Store store)
         var top = store.Nearest(model, v, AllowedIds(db, f, exclude_same_pack ? packId : null), exclude, Limit(limit));
         return new JsonObject
         {
-            ["source"] = store.RowsById(db, [id])[id], ["model"] = model, ["results"] = Results(db, top),
+            ["source"] = store.RowsById(db, [id])[id], ["model"] = model, ["results"] = Results(db, top, tune_to),
         };
     }
 
@@ -303,9 +321,9 @@ internal sealed class SampleTools(Store store)
         return set;
     }
 
-    JsonArray Results(SqliteConnection db, List<(string id, float score)> top)
+    JsonArray Results(SqliteConnection db, List<(string id, float score)> top, string? tuneTo = null)
     {
-        var rows = store.RowsById(db, top.Select(t => t.id).ToList());
+        var rows = store.RowsById(db, top.Select(t => t.id).ToList(), tuneTo);
         var arr = new JsonArray();
         foreach (var (id, score) in top)
             if (rows.TryGetValue(id, out var o)) { o["score"] = Math.Round(score, 4); arr.Add(o); }
