@@ -85,7 +85,6 @@ Common options: `--root J:\Wav` (default), `--distro Ubuntu-26.04`, `--analyzer 
 | `stage2-redo.ps1` | Redo stage 2 on all packs (or `-OnlyFile` list, resumable with `-From`), then rebuild the index. The one to reuse. |
 | `full-run.ps1` | First full run: `run --stage2 --workers 12` with a new build in `bin\publish-next`, then copied it over `bin\publish` |
 | `stage2-chain.ps1` | Waited for a running stage 1 to finish, then ran stage 2 on every pack, installed the new build and re-indexed |
-| `restart.ps1` | One-off: redid 7 packs analyzed under older review rules, then continued the library run |
 
 Each writes `logs\<name>-<yyyyMMdd-HHmm>.log` (not in git). They filter TensorFlow/CUDA start-up noise out of the log.
 
@@ -217,8 +216,8 @@ review items.
 
 | What | Where |
 |---|---|
-| This repo | `E:\Dev\SampleIndex`, GitHub `dragankoz/SampleIndex` (private), branch `main` |
-| Analyzer repo | `~/sample-analyzer` in WSL, GitHub `dragankoz/sample-analyzer` (private) |
+| This repo | `E:\Dev\SampleIndex`, GitHub `dragankoz/SampleIndex` (public), branch `main` |
+| Analyzer repo | `~/sample-analyzer` in WSL, GitHub `dragankoz/sample-analyzer` (public) |
 | Installed build | `E:\Dev\SampleIndex\bin\publish\` (exe + `models\clap-text\`, ~527 MB) |
 | CLAP text model | `models\clap-text\`: `clap_text.onnx` (501 MB, **not in git** — rebuild with the export script), `vocab.json`, `merges.txt`, `tokenizer_cases.json`, `info.json` |
 | Library / index | `J:\Wav`, `J:\Wav\samples.db`, `J:\Wav\_analysis\` |
