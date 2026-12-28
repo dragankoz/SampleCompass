@@ -49,10 +49,3 @@ jobs:
       - name: Check the results
         if: ${{ !cancelled() }}
         run: analyzer/.venv/bin/python scripts/smoke_test.py check "$RUNNER_TEMP/lib" app/bin/publish/SampleCompass
-      - name: Again on the processor only
-        if: ${{ !cancelled() }}
-        env:
-          SA_DEVICE: cpu
-        run: |
-          app/bin/publish/SampleCompass run --root "$RUNNER_TEMP/lib" --stage2 --redo
-          analyzer/.venv/bin/python scripts/smoke_test.py check "$RUNNER_TEMP/lib" app/bin/publish/SampleCompass

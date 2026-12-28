@@ -1,4 +1,4 @@
-# Apple Silicon Macs, stage 1. The versions of uv.lock, with PyTorch from PyPI (it uses Apple's GPU) and no CUDA.
+# Apple Silicon Macs, stage 1. The versions of uv.lock, with PyTorch from PyPI and no CUDA.
 # setup-mac.sh installs this with --no-deps.
 annotated-doc==0.0.7
 annotated-types==0.8.0

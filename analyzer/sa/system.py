@@ -39,14 +39,15 @@ def venv_python(venv: Path) -> Path:
 
 
 def torch_device() -> str:
-    """The fastest device PyTorch can use here: "cuda" (NVIDIA), "mps" (Apple's GPU) or "cpu". SA_DEVICE forces one."""
+    """Where PyTorch runs: "cuda" (NVIDIA) if there is one, else "cpu". SA_DEVICE forces another.
+
+    On a Mac, SA_DEVICE=mps uses Apple's GPU. Not the default: no Mac with one was at hand to test it, and GitHub's Macs
+    are virtual machines without a usable GPU."""
     if os.environ.get("SA_DEVICE"):
         return os.environ["SA_DEVICE"]
     import torch
 
-    if torch.cuda.is_available():
-        return "cuda"
-    return "mps" if torch.backends.mps.is_available() else "cpu"
+    return "cuda" if torch.cuda.is_available() else "cpu"
 
 
 def stage2_python() -> Path:
