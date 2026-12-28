@@ -22,8 +22,8 @@ Things you can ask:
 - "Load the best match into Ableton on a new audio track." ³
 
 ¹ Needs the optional CLAP text model. ² Needs the second analysis stage, which needs WSL2 on Windows. Both are under
-[Optional downloads](#optional-downloads). ³ Needs a separate connector that lets Claude control your DAW, such as
-LiveBridge for Ableton Live. Without one, drag the file in yourself.
+[Optional downloads](#optional-downloads). ³ Needs a separate [DAW connector](#daw-connectors). Without one,
+drag the file in yourself.
 
 Your samples stay on your computer and are never changed. Claude sees only the search results, such as file names, tempo
 and key, not the audio.
@@ -135,10 +135,27 @@ cd analyzer
 uv run --with onnx --with onnxruntime python scripts\export_clap_text.py ..\app\models\clap-text
 ```
 
+### DAW connectors
+
+These separate projects let Claude control a DAW, so it can put a sample it found straight into your project. **None of
+them has been tested with SampleCompass.** The table goes by what each project's own page said in December 2026.
+
+| DAW | Connector | Loads an audio file into the project? |
+|---|---|---|
+| Ableton Live 12 | [LiveBridge](https://github.com/valentijnh/livebridge-ableton-mcp) (Windows, macOS) | Yes: into clip slots, the arrangement, Simpler or drum pads |
+| REAPER | [reaper-mcp](https://github.com/TwelveTake-Studios/reaper-mcp) (Windows, macOS, Linux) | Yes: onto a track |
+| Bitwig Studio 6 | [Agent Bridge for Bitwig](https://github.com/zkyron-de/agent-bridge-for-bitwig) (Windows, macOS, Linux) | Yes: into a new Sampler |
+| Cubase Pro 16 | [cubase-mcp](https://github.com/johannhartmann/cubase-mcp) (Apple Silicon Macs only) | Yes: WAV and AIFF, onto a new track. Not usable with SampleCompass until it runs on a Mac |
+| FL Studio | [flstudio-mcp](https://github.com/rosasynthesiz/flstudio-mcp) (Windows, macOS) | No: FL Studio doesn't allow it, so drag the file in |
+
+The connectors we looked at for Logic Pro and Pro Tools don't mention loading audio files. We found none for Studio One,
+and none for Reason that loads samples.
+
 ## State
 
 - Analysis in WSL works as before and is still the default: without `--backend windows`, `run` uses WSL.
-- `run --backend windows` runs stage 1 without WSL. It is new: check the results before relying on it.
+- `run --backend windows` runs stage 1 without WSL. On 1,496 WAV files it gave the same tempo, key, root
+  note, type and category as WSL for all but 4. MP3, AIFF and RX2 are not tested this way yet.
 - Stage 2 still needs WSL. Nothing has been tried on macOS.
 
 Details for developers: [AGENTS.md](AGENTS.md).

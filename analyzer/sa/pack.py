@@ -242,7 +242,7 @@ def summarize(recs: list[dict]) -> dict:
 
 def write_json_atomic(path: Path, data: dict) -> None:
     tmp = path.with_name(path.name + ".tmp")
-    with open(tmp, "w", encoding="utf-8") as f:
+    with open(tmp, "w", encoding="utf-8", newline="\n") as f:  # same bytes on Windows and Linux
         json.dump(data, f, ensure_ascii=False, indent=1)
     os.replace(tmp, path)
 
