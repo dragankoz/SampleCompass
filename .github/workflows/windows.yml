@@ -54,7 +54,7 @@ jobs:
           $redist = @(Get-ItemProperty HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*, HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\* |
             Where-Object { $_.DisplayName -match 'Visual C\+\+.*Redistributable' -and $_.QuietUninstallString })
           $redist | ForEach-Object { $_.DisplayName; cmd /c "$($_.QuietUninstallString)" }
-          foreach ($f in Get-ChildItem C:\Windows\System32\* -Include msvcp140*.dll, vcruntime140*.dll, concrt140.dll) {
+          foreach ($f in Get-ChildItem C:\Windows\System32\* -Include msvcp140*.dll, vcruntime140*.dll, concrt140.dll -Exclude *_clr0400.dll) {  # those belong to Windows
             takeown /f $f.FullName | Out-Null; icacls $f.FullName /grant "*S-1-5-32-544:F" | Out-Null
             Rename-Item $f.FullName "$($f.Name).away"
           }
