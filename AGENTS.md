@@ -18,6 +18,10 @@ owner's existing installation, which stays in use until this one replaces it.
 - ADTOF's code is not in the repository (no licence). Stage 2 needs `python scripts/fetch_adtof.py` once per clone; it
   puts the reviewed, checksummed version in `analyzer/sa/ml/adtof/` and the weights in `analyzer/models/adtof/`, both
   ignored by git. Never commit those files.
+- Macs (Apple Silicon): `scripts/setup-mac.sh`, `requirements-mac.txt` + `requirements-stage2-mac.txt` (same versions as
+  `uv.lock`, which only covers the CUDA build of PyTorch). Runs on the CPU unless `SA_DEVICE=mps`; no RX2.
+- `scripts/smoke_test.py` checks a build from start to finish with sounds whose tempo and key are known; the workflow
+  `mac.yml` runs it on GitHub's Macs. Never put real samples in the repository or in a workflow.
 - The search filters from SampleIndex PR #1 (decay, brightness, tuning) are included.
 
 ## Essentia helper

@@ -43,11 +43,12 @@ progress:** the aim is one program that installs on Windows and macOS without WS
 
 ## Quick start
 
-| | Windows | macOS |
+| | Windows | macOS (Apple Silicon) |
 |---|---|---|
-| Tempo, key, root note, loudness, sound category, tags (stage 1) | works, new | not yet |
-| Genre, lyrics, transcribed MIDI, instruments (stage 2) | works, new | not yet |
-| Searching from Claude | works | not yet |
+| Tempo, key, root note, loudness, sound category, tags (stage 1) | works, new | works, little tested |
+| Genre, lyrics, transcribed MIDI, instruments (stage 2) | works, new | works, little tested |
+| Searching from Claude | works | works, little tested |
+| RX2 files | with a free extra download | not yet |
 
 There is no installer yet, so you build it from source.
 
@@ -100,13 +101,36 @@ Then ask Claude for something, such as one of the examples at the top of this pa
 
 ### macOS
 
-**SampleCompass does not run on a Mac yet, so there is nothing to install.** The Mac version is planned, and this is what
-it is expected to need:
+**Little tested so far:** it passed an automatic test with a few generated sounds on Apple Silicon Macs (macOS 15 and 26).
+Nobody has used it on a real library or with Claude on a Mac yet. Try it on one or two packs first.
 
-- A Mac with Apple Silicon and macOS 15 or later. PyTorch no longer supports Intel Macs.
-- The same tools as on Windows: Git, the .NET 11 SDK and uv. No WSL and no Essentia helper, because Essentia has a Mac package.
+**Requirements**
 
-Still to do: a Mac build of the program, Mac file paths, Apple's GPU instead of NVIDIA's, and RX2 decoding.
+- A Mac with Apple Silicon (M1 or later) and macOS 15 or later. Intel Macs can't run it: PyTorch no longer supports them.
+- Git, the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) and
+  [uv](https://github.com/astral-sh/uv#installation), which also installs the right Python
+- About 10 GB of free disk space
+- The Claude desktop app or Claude Code, to search the library
+- Your samples in one folder, with each pack in its own folder directly under it. WAV, AIFF and MP3 are read.
+
+**Steps** (in Terminal; replace `~/Samples` with your folder)
+
+```bash
+git clone https://github.com/dragankoz/SampleCompass
+cd SampleCompass
+scripts/setup-mac.sh --stage2      # leave out --stage2 for tempo, key and categories only
+
+cd app
+dotnet publish -c Release -o bin/publish
+bin/publish/SampleCompass run --root ~/Samples --stage2
+claude mcp add --scope user sample-library -- "$PWD/bin/publish/SampleCompass" serve --root ~/Samples
+```
+
+The last line connects Claude Code. For the Claude desktop app, add the same block as on Windows, with your Mac paths, to
+`~/Library/Application Support/Claude/claude_desktop_config.json`.
+
+The analysis runs on the processor, which is slower than on Windows with an NVIDIA card. `SA_DEVICE=mps` in front of the
+`run` command tries Apple's GPU instead; that has never been tested.
 
 ### Optional downloads
 
@@ -116,7 +140,7 @@ Everything above works without these.
 |---|---|---|
 | REX library, free with [Kontakt 8 Player](https://www.native-instruments.com/products/kontakt-player) | RX2 files | RX2 files are listed as errors; the rest is analyzed |
 | CLAP text model (made on your PC, 501 MB, see below) | Finding sounds by description, such as "warm detuned analog pad" | Filters, text search and "sounds like this one" still work |
-| Stage 2 (`scripts\setup-windows.ps1 -Stage2`, about 2.5 GB) | Everything in the next five rows | Stage 1 results only |
+| Stage 2 (`scripts\setup-windows.ps1 -Stage2`, on a Mac `scripts/setup-mac.sh --stage2`; about 2.5 GB) | Everything in the next five rows | Stage 1 results only |
 | - Discogs-EffNet and MTG-Jamendo [models](https://essentia.upf.edu/models.html) | Genre, mood and instruments; similarity by style | |
 | - MERT | Similarity by musical content | |
 | - Whisper | Lyrics, language and spoken words | |
@@ -141,6 +165,9 @@ cd analyzer
 uv run --with onnx --with onnxruntime python scripts\export_clap_text.py ..\app\models\clap-text
 ```
 
+On a Mac, after `setup-mac.sh --stage2`: `cd analyzer`, then
+`.venv/bin/python scripts/export_clap_text.py ../app/models/clap-text`.
+
 ### DAW connectors
 
 These separate projects let Claude control a DAW, so it can put a sample it found straight into your project. **None of
@@ -151,7 +178,7 @@ them has been tested with SampleCompass.** The table goes by what each project's
 | Ableton Live 12 | [LiveBridge](https://github.com/valentijnh/livebridge-ableton-mcp) (Windows, macOS) | Yes: into clip slots, the arrangement, Simpler or drum pads |
 | REAPER | [reaper-mcp](https://github.com/TwelveTake-Studios/reaper-mcp) (Windows, macOS, Linux) | Yes: onto a track |
 | Bitwig Studio 6 | [Agent Bridge for Bitwig](https://github.com/zkyron-de/agent-bridge-for-bitwig) (Windows, macOS, Linux) | Yes: into a new Sampler |
-| Cubase Pro 16 | [cubase-mcp](https://github.com/johannhartmann/cubase-mcp) (Apple Silicon Macs only) | Yes: WAV and AIFF, onto a new track. Not usable with SampleCompass until it runs on a Mac |
+| Cubase Pro 16 | [cubase-mcp](https://github.com/johannhartmann/cubase-mcp) (Apple Silicon Macs only) | Yes: WAV and AIFF, onto a new track.  |
 | FL Studio | [flstudio-mcp](https://github.com/rosasynthesiz/flstudio-mcp) (Windows, macOS) | No: FL Studio doesn't allow it, so drag the file in |
 
 The connectors we looked at for Logic Pro and Pro Tools don't mention loading audio files. We found none for Studio One,
@@ -166,7 +193,7 @@ and none for Reason that loads samples.
   62 RX2 files had no differences there. In stage 2, the top genre, mood and instruments, categories and drum patterns of
   1,652 files were the same; three lyrics and two MIDI note counts differed.
 - Nobody has followed the quick start on a clean PC yet, and a whole large library has not been analyzed this way.
-- Nothing has been tried on macOS.
+- macOS: see [above](#macos). `.github/workflows/mac.yml` tests it with `scripts/smoke_test.py`.
 
 Details for developers: [AGENTS.md](AGENTS.md).
 
