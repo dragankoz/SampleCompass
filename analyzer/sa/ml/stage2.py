@@ -575,7 +575,8 @@ class Stage2:
             try:
                 m44 = soxr.resample(a["mono"], a["sr"], 44100) if a["sr"] != 44100 else a["mono"]
                 bars = v(r, "loop", "bar_count")
-                res = ad.run(m44, v(r, "metadata", "bpm"), bars if isinstance(bars, (int, float)) else None, out)
+                res = ad.run(m44, v(r, "metadata", "bpm"), bars if isinstance(bars, (int, float)) else None, out,
+                             beats_per_bar=(r.get("loop", {}).get("bar_count") or {}).get("beats_per_bar", 4))
             except Exception as e:  # noqa: BLE001
                 failures["adtof"] += 1
                 r.setdefault("stage2_errors", []).append(f"adtof: {type(e).__name__}: {e}")

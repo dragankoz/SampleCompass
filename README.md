@@ -21,7 +21,7 @@ Things you can ask:
 - "Show me drum loops that are four on the floor and come with MIDI." ²
 - "Load the best match into Ableton on a new audio track." ³
 
-¹ Needs the optional CLAP text model. ² Needs the second analysis stage, which needs WSL2 on Windows. Both are under
+¹ Needs the optional CLAP text model. ² Needs the second analysis stage. Both are under
 [Optional downloads](#optional-downloads). ³ Needs a separate [DAW connector](#daw-connectors). Without one,
 drag the file in yourself.
 
@@ -46,7 +46,7 @@ progress:** the aim is one program that installs on Windows and macOS without WS
 | | Windows | macOS |
 |---|---|---|
 | Tempo, key, root note, loudness, sound category, tags (stage 1) | works, new | not yet |
-| Genre, lyrics, transcribed MIDI, instruments (stage 2) | needs WSL | not yet |
+| Genre, lyrics, transcribed MIDI, instruments (stage 2) | works, new | not yet |
 | Searching from Claude | works | not yet |
 
 There is no installer yet, so you build it from source.
@@ -59,12 +59,10 @@ There is no installer yet, so you build it from source.
 - An NVIDIA graphics card with a current driver (analysis only; searching doesn't use it)
 - [Git](https://git-scm.com/downloads), the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) and
   [uv](https://github.com/astral-sh/uv#installation), which also installs the right Python
-- Several GB of free disk space, mostly for PyTorch
-- **Not needed for the steps below: WSL2.** You need it only for stage 2, which adds genre, mood, instruments, lyrics and
-  transcribed MIDI. See [Optional downloads](#optional-downloads).
+- About 10 GB of free disk space, mostly for PyTorch and the models. WSL is not needed.
 - The Claude desktop app or Claude Code, to search the library
 - Your samples in one folder, with each pack in its own folder directly under it, for example `D:\Samples\<pack>\...`.
-  WAV, AIFF, MP3 and RX2 are read.
+  WAV, AIFF and MP3 are read, and RX2 with [one more file](#optional-downloads).
 
 **Steps** (in PowerShell; replace `D:\Samples` with your folder)
 
@@ -77,6 +75,8 @@ cd app
 dotnet publish -c Release -o bin\publish
 bin\publish\SampleCompass.exe run --backend windows --root D:\Samples
 ```
+
+For genre, mood, instruments, lyrics and MIDI (stage 2), add `-Stage2` to the setup command and `--stage2` to `run`.
 
 `run` analyzes every pack that has no results yet, then builds the index `D:\Samples\samples.db`. The first run also
 downloads the CLAP sound model. It never changes your audio: it adds a `metadata.json` to each pack and an `_analysis`
@@ -114,19 +114,18 @@ Everything above works without these.
 
 | Download | What it adds | Without it |
 |---|---|---|
-| REX Shared Library (Windows), by Reason Studios. It comes with some music programs. | RX2 files | RX2 files are listed as errors; the rest is analyzed |
+| REX library, by Reason Studios | RX2 files | RX2 files are listed as errors; the rest is analyzed |
 | CLAP text model (made on your PC, 501 MB, see below) | Finding sounds by description, such as "warm detuned analog pad" | Filters, text search and "sounds like this one" still work |
-| WSL2 with Ubuntu and the stage 2 environment ([how](analyzer/AGENTS.md#rebuilding-the-environments)) | Everything in the next four rows | Stage 1 results only |
+| Stage 2 (`scripts\setup-windows.ps1 -Stage2`, about 2.5 GB) | Everything in the next five rows | Stage 1 results only |
 | - Discogs-EffNet and MTG-Jamendo [models](https://essentia.upf.edu/models.html) | Genre, mood and instruments; similarity by style | |
-| - MERT (downloads itself) | Similarity by musical content | |
-| - Whisper (downloads itself) | Lyrics, language and spoken words | |
-| - ADTOF (`python scripts/fetch_adtof.py`) | Drum MIDI and drum patterns | |
+| - MERT | Similarity by musical content | |
+| - Whisper | Lyrics, language and spoken words | |
+| - Basic Pitch | MIDI of melodies and chords | |
+| - ADTOF | Drum MIDI and drum patterns | |
 
-Basic Pitch, for melody and chord MIDI, is part of the stage 2 environment.
-
-**REX library:** SampleCompass looks for it in `C:\Program Files\Common Files\Propellerhead Software\Rex\`; `--rex-dll PATH`
-points it elsewhere. Reason Studios' free [ReCycle](https://reasonstudios.com/recycle) also reads REX files, but whether it
-installs a library that SampleCompass can load is unconfirmed.
+**REX library:** at each run, SampleCompass says whether RX2 files can be read. It doesn't include the library, but it finds
+the copy that some music programs install. Ableton Live 12 and Native Instruments Kontakt 7 have a 64-bit one. If yours is
+somewhere else, add `--rex-dll PATH`. Got the library after a pack was analyzed? The next `run` names the packs to run again.
 
 **CLAP text model:** after a first `run`, from the repository folder. Then publish again, so the model is copied next to the program.
 
@@ -153,11 +152,14 @@ and none for Reason that loads samples.
 
 ## State
 
-- Analysis in WSL works as before and is still the default: without `--backend windows`, `run` uses WSL.
-- `run --backend windows` runs stage 1 without WSL. On 1,496 WAV files it gave the same tempo, key, root
-  note and type as WSL, and one different category. On 190 MP3 and AIFF files, six differed, mostly long sound effects
-  that can also change between two WSL runs. RX2 is not tested this way yet.
-- Stage 2 still needs WSL. Nothing has been tried on macOS.
+- `run --backend windows` analyzes without WSL. The older way through WSL still works and is still the default when you
+  leave `--backend` out.
+- Compared with WSL on one PC: of 1,496 WAV files, one got a different category and none a different tempo, key, root note
+  or type. Of 190 MP3 and AIFF files, six differed, mostly long sound effects that can also change between two WSL runs.
+  62 RX2 files had no differences there. In stage 2, the top genre, mood and instruments, categories and drum patterns of
+  1,652 files were the same; three lyrics and two MIDI note counts differed.
+- Nobody has followed the quick start on a clean PC yet, and a whole large library has not been analyzed this way.
+- Nothing has been tried on macOS.
 
 Details for developers: [AGENTS.md](AGENTS.md).
 

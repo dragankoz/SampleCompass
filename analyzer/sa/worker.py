@@ -196,7 +196,7 @@ def _analyze(path: Path, rel_path: str, audio_path: Path | None, rex: dict | Non
     indep_fit, indep_bpm = None, None
     for c in bpm_cands:
         if c.source != "essentia:RhythmExtractor2013":
-            indep_fit, indep_bpm = dsp.bar_fit(dur, c.value, _beats_per_bar(acid, apple), tail_s, last_onset), c.value
+            indep_fit, indep_bpm = dsp.bar_fit(dur, c.value, _beats_per_bar(acid, apple, rex), tail_s, last_onset), c.value
             break
     if not indep_fit and dur >= 1.5:
         hint = tempo["bpm"] if tempo and tempo.get("bpm") else None
@@ -260,7 +260,10 @@ def _analyze(path: Path, rel_path: str, audio_path: Path | None, rex: dict | Non
         if d_bpm:
             meta["bpm"] = d_bpm.field
             bpm = float(d_bpm.field["value"])
-            fit = dsp.bar_fit(dur, bpm, _beats_per_bar(acid, apple), tail_s, last_onset)
+            beats_per_bar = _beats_per_bar(acid, apple, rex)
+            fit = dsp.bar_fit(dur, bpm, beats_per_bar, tail_s, last_onset)
+            if fit and beats_per_bar != 4:
+                fit["beats_per_bar"] = beats_per_bar
             # Audio tempo trackers often lock to 2/3, 3/4 or 4/3 of the tempo on bass/music loops: when the
             # named BPM gives an exact bar count, the length itself confirms it and nothing is flagged.
             if d_bpm.disagreement and not fit.get("fits"):
@@ -457,7 +460,10 @@ def _pc_dist(a: str, b: str) -> int:
     return min(d, 12 - d)
 
 
-def _beats_per_bar(acid: dict, apple: dict) -> int:
+def _beats_per_bar(acid: dict, apple: dict, rex: dict | None = None) -> float:
+    m = str((rex or {}).get("time_signature") or "").split("/")
+    if len(m) == 2 and m[0].isdigit() and m[1] in ("2", "4", "8", "16") and int(m[0]) > 0:
+        return int(m[0]) * 4 / int(m[1])  # in quarter notes, which REX tempos count: 6/8 is 3
     for meter in (acid.get("meter"), apple.get("meter")):
         if meter and "/" in meter:
             try:

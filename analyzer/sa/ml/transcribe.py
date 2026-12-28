@@ -81,7 +81,7 @@ class Adtof:
 
     @torch.no_grad()
     def run(self, audio44: np.ndarray, bpm: float | None, bars: float | None, midi_out: Path,
-            beats_per_bar: int = 4) -> dict:
+            beats_per_bar: float = 4) -> dict:
         import pretty_midi
 
         from .adtof.post_processing import FRAME_RNN_THRESHOLDS, LABELS_5, PeakPicker
@@ -105,7 +105,7 @@ class Adtof:
 
         res: dict = {"hits": {DRUM_NAMES[k]: len(v) for k, v in peaks.items()}}
         if bpm and bars and bars >= 1:
-            steps_bar = 4 * beats_per_bar
+            steps_bar = round(4 * beats_per_bar)
             step_s = 60.0 / bpm / 4
             nb = int(round(bars))
             pat = {}

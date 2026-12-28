@@ -33,7 +33,6 @@ internal static unsafe class RexLib
     }
 
     static nint _lib;
-    static delegate* unmanaged<byte> _open;
     static delegate* unmanaged<void> _close;
     static delegate* unmanaged<nint*, byte*, int, delegate* unmanaged<int, nint, int>, nint, int> _create;
     static delegate* unmanaged<nint*, void> _delete;
@@ -54,9 +53,10 @@ internal static unsafe class RexLib
     {
         if (_lib != 0) return null;
         string? problem = null;
-        foreach (var dll in given is null ? Candidates() : [given])
+        // Newest first: 1.8.1 renders some loops more accurately than 1.7.0 (compared with the original WAVs of a pack).
+        var found = (given is null ? Candidates() : [given]).Where(File.Exists).OrderByDescending(FileVersion);
+        foreach (var dll in found)
         {
-            if (!File.Exists(dll)) continue;
             try { Load(dll); return null; }
             catch (BadImageFormatException) { problem ??= $"{dll} is a 32-bit library; the 64-bit one is needed"; }
             catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or InvalidOperationException)
@@ -67,8 +67,14 @@ internal static unsafe class RexLib
         return problem ?? (given is null ? "the REX Shared Library is not installed" : $"{given} does not exist");
     }
 
+    static Version FileVersion(string dll)
+    {
+        var v = System.Diagnostics.FileVersionInfo.GetVersionInfo(dll);
+        return new Version(v.FileMajorPart, v.FileMinorPart, v.FileBuildPart);
+    }
+
     /// <summary>
-    /// The shared place first, then the music programs known to bring their own copy. A 32-bit one is skipped on loading.
+    /// The shared place, then the music programs known to bring their own copy. A 32-bit one is skipped on loading.
     /// </summary>
     static IEnumerable<string> Candidates()
     {
@@ -101,8 +107,6 @@ internal static unsafe class RexLib
 
     static void Bind(nint lib)
     {
-        _open = (delegate* unmanaged<byte>)NativeLibrary.GetExport(lib, "Open");
-        _close = (delegate* unmanaged<void>)NativeLibrary.GetExport(lib, "Close");
         _create = (delegate* unmanaged<nint*, byte*, int, delegate* unmanaged<int, nint, int>, nint, int>)NativeLibrary.GetExport(lib, "REXCreate");
         _delete = (delegate* unmanaged<nint*, void>)NativeLibrary.GetExport(lib, "REXDelete");
         _getInfo = (delegate* unmanaged<nint, int, Info*, int>)NativeLibrary.GetExport(lib, "REXGetInfo");
@@ -110,7 +114,18 @@ internal static unsafe class RexLib
         _getSliceInfo = (delegate* unmanaged<nint, int, int, SliceInfo*, int>)NativeLibrary.GetExport(lib, "REXGetSliceInfo");
         _setOutputSampleRate = (delegate* unmanaged<nint, int, int>)NativeLibrary.GetExport(lib, "REXSetOutputSampleRate");
         _renderSlice = (delegate* unmanaged<nint, int, int, float**, int>)NativeLibrary.GetExport(lib, "REXRenderSlice");
-        if (_open() == 0) throw new InvalidOperationException("REX library failed to initialize (Open returned 0)");
+        // 1.7 exports Open/Close; 1.8 exports REXInitializeDLL/REXUninitializeDLL instead.
+        if (NativeLibrary.TryGetExport(lib, "REXInitializeDLL", out var init))
+        {
+            _close = (delegate* unmanaged<void>)NativeLibrary.GetExport(lib, "REXUninitializeDLL");
+            Check(((delegate* unmanaged<int>)init)(), "REXInitializeDLL");
+        }
+        else
+        {
+            var open = (delegate* unmanaged<byte>)NativeLibrary.GetExport(lib, "Open");
+            _close = (delegate* unmanaged<void>)NativeLibrary.GetExport(lib, "Close");
+            if (open() == 0) throw new InvalidOperationException("REX library failed to initialize (Open returned 0)");
+        }
     }
 
     public static void Unload()
