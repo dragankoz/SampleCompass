@@ -376,9 +376,10 @@ class PackRunner:
 
     def _clap_batch(self, clips: list[tuple[dict, np.ndarray]], emb: dict[str, np.ndarray]) -> None:
         recs = [r for r, _ in clips]
+        clap = self.clap  # outside the try: a pack must not count as analyzed when the model itself doesn't load
         try:
-            e = self.clap.embed([c for _, c in clips])
-            res = self.clap.classify(e)
+            e = clap.embed([c for _, c in clips])
+            res = clap.classify(e)
         except Exception as ex:  # noqa: BLE001
             log(f"  CLAP batch failed: {ex}")
             for r in recs:
