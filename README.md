@@ -50,7 +50,8 @@ progress:** the aim is one program that installs on Windows and macOS without WS
 | Searching from Claude | works | works, little tested |
 | RX2 files | with a free extra download | not yet |
 
-There is no installer yet, so you build it from source.
+An installer for Windows that brings everything it needs is being tested and not published yet (`installer/`). Until then, you
+build it from source.
 
 ### Windows
 
