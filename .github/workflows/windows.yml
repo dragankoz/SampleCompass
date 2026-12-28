@@ -91,7 +91,8 @@ jobs:
           New-Item -ItemType Directory "$env:APPDATA\Claude" | Out-Null
           '{"theme":"dark","mcpServers":{"other":{"command":"x.exe"}}}' | Set-Content "$env:APPDATA\Claude\claude_desktop_config.json"
           # folder, use it, analyze all, with stage 2, connect, close
-          "2", "C:\Windows", $env:LIB, "y", "1", "all", "y", "3", "0" | & "$env:APP\SampleCompass.exe" guide
+          "2", "C:\Windows", $env:LIB, "y", "1", "all", "y", "3", "0" | Set-Content answers.txt -Encoding ascii
+          cmd /c "`"$env:APP\SampleCompass.exe`" guide < answers.txt"
           if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
           $c = Get-Content "$env:APPDATA\Claude\claude_desktop_config.json" -Raw -Encoding utf8 | ConvertFrom-Json
           $c | ConvertTo-Json -Depth 5
