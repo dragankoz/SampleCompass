@@ -8,7 +8,6 @@ namespace SampleIndex;
 /// <summary>Thin wrapper over Propellerhead's REX Shared Library (REX SDK 1.x, x64).</summary>
 internal static unsafe class RexLib
 {
-    public const string DefaultDll = @"C:\Program Files\Common Files\Propellerhead Software\Rex\REX Shared Library.dll";
     public const int PPQ = 15360;
 
     [StructLayout(LayoutKind.Sequential)]
@@ -45,23 +44,73 @@ internal static unsafe class RexLib
     static delegate* unmanaged<nint, int, int, float**, int> _renderSlice;
 
     public static string Version { get; private set; } = "";
+    public static string Location { get; private set; } = "";
 
-    public static void Load(string dllPath)
+    /// <summary>
+    /// Finds the user's own copy of the library (it is not shipped with this program) and loads it.
+    /// Returns null when RX2 files can be read, else what went wrong.
+    /// </summary>
+    public static string? TryLoad(string? given)
     {
-        if (_lib != 0) return;
-        if (!File.Exists(dllPath)) throw new FileNotFoundException("REX Shared Library not found", dllPath);
-        _lib = NativeLibrary.Load(dllPath);
-        _open = (delegate* unmanaged<byte>)NativeLibrary.GetExport(_lib, "Open");
-        _close = (delegate* unmanaged<void>)NativeLibrary.GetExport(_lib, "Close");
-        _create = (delegate* unmanaged<nint*, byte*, int, delegate* unmanaged<int, nint, int>, nint, int>)NativeLibrary.GetExport(_lib, "REXCreate");
-        _delete = (delegate* unmanaged<nint*, void>)NativeLibrary.GetExport(_lib, "REXDelete");
-        _getInfo = (delegate* unmanaged<nint, int, Info*, int>)NativeLibrary.GetExport(_lib, "REXGetInfo");
-        _getCreatorInfo = (delegate* unmanaged<nint, int, CreatorInfo*, int>)NativeLibrary.GetExport(_lib, "REXGetCreatorInfo");
-        _getSliceInfo = (delegate* unmanaged<nint, int, int, SliceInfo*, int>)NativeLibrary.GetExport(_lib, "REXGetSliceInfo");
-        _setOutputSampleRate = (delegate* unmanaged<nint, int, int>)NativeLibrary.GetExport(_lib, "REXSetOutputSampleRate");
-        _renderSlice = (delegate* unmanaged<nint, int, int, float**, int>)NativeLibrary.GetExport(_lib, "REXRenderSlice");
-        if (_open() == 0) throw new InvalidOperationException("REX library failed to initialize (Open returned 0)");
+        if (_lib != 0) return null;
+        string? problem = null;
+        foreach (var dll in given is null ? Candidates() : [given])
+        {
+            if (!File.Exists(dll)) continue;
+            try { Load(dll); return null; }
+            catch (BadImageFormatException) { problem ??= $"{dll} is a 32-bit library; the 64-bit one is needed"; }
+            catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or InvalidOperationException)
+            {
+                problem ??= $"{dll} could not be used: {e.Message}";
+            }
+        }
+        return problem ?? (given is null ? "the REX Shared Library is not installed" : $"{given} does not exist");
+    }
+
+    /// <summary>
+    /// The shared place first, then the music programs known to bring their own copy. A 32-bit one is skipped on loading.
+    /// </summary>
+    static IEnumerable<string> Candidates()
+    {
+        var common = Environment.GetFolderPath(Environment.SpecialFolder.CommonProgramFiles);
+        yield return Path.Combine(common, "Propellerhead Software", "Rex", "REX Shared Library.dll");
+        // One folder per program version, newest name first ("Live 12 Suite" before "Live 11 Suite")
+        (string Parent, string Sub)[] places =
+        [
+            (Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Ableton"), "Program"),
+            (Path.Combine(common, "Native Instruments"), ""),
+        ];
+        foreach (var (parent, sub) in places)
+        {
+            if (!Directory.Exists(parent)) continue;
+            foreach (var dir in Directory.GetDirectories(parent).OrderDescending(StringComparer.OrdinalIgnoreCase))
+                foreach (var name in new[] { "REX Shared Library 64.dll", "REX Shared Library.dll" })
+                    yield return Path.Combine(dir, sub, name);
+        }
+    }
+
+    static void Load(string dllPath)
+    {
+        var lib = NativeLibrary.Load(dllPath);
+        try { Bind(lib); }
+        catch { NativeLibrary.Free(lib); throw; }
+        _lib = lib;
+        Location = dllPath;
         Version = System.Diagnostics.FileVersionInfo.GetVersionInfo(dllPath).FileVersion ?? "";
+    }
+
+    static void Bind(nint lib)
+    {
+        _open = (delegate* unmanaged<byte>)NativeLibrary.GetExport(lib, "Open");
+        _close = (delegate* unmanaged<void>)NativeLibrary.GetExport(lib, "Close");
+        _create = (delegate* unmanaged<nint*, byte*, int, delegate* unmanaged<int, nint, int>, nint, int>)NativeLibrary.GetExport(lib, "REXCreate");
+        _delete = (delegate* unmanaged<nint*, void>)NativeLibrary.GetExport(lib, "REXDelete");
+        _getInfo = (delegate* unmanaged<nint, int, Info*, int>)NativeLibrary.GetExport(lib, "REXGetInfo");
+        _getCreatorInfo = (delegate* unmanaged<nint, int, CreatorInfo*, int>)NativeLibrary.GetExport(lib, "REXGetCreatorInfo");
+        _getSliceInfo = (delegate* unmanaged<nint, int, int, SliceInfo*, int>)NativeLibrary.GetExport(lib, "REXGetSliceInfo");
+        _setOutputSampleRate = (delegate* unmanaged<nint, int, int>)NativeLibrary.GetExport(lib, "REXSetOutputSampleRate");
+        _renderSlice = (delegate* unmanaged<nint, int, int, float**, int>)NativeLibrary.GetExport(lib, "REXRenderSlice");
+        if (_open() == 0) throw new InvalidOperationException("REX library failed to initialize (Open returned 0)");
     }
 
     public static void Unload()
@@ -187,10 +236,11 @@ internal static class RexCommand
 {
     public static int Run(Options o)
     {
-        RexLib.Load(o.RexDll);
+        if (RexLib.Location == "" && !Announce(o.RexDll)) return 1;
         var outRoot = Path.Combine(o.Root, "_analysis", "rex");
         var files = Library.EnumerateFiles(o.Root, o.Packs, [".rx2"]).ToList();
-        Console.WriteLine($"RX2 files: {files.Count}  (REX library {RexLib.Version})");
+        Console.WriteLine($"RX2 files: {files.Count}");
+        var newlyDecoded = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         int done = 0, skipped = 0, failed = 0;
         var sw = System.Diagnostics.Stopwatch.StartNew();
         foreach (var f in files)
@@ -227,6 +277,7 @@ internal static class RexCommand
                 meta["slice_positions_frames"] = d.SlicePositions;
                 if (d.Creator.Count > 0) meta["creator"] = d.Creator;
                 done++;
+                newlyDecoded.Add(rel.Split(Path.DirectorySeparatorChar)[0]);
             }
             catch (Exception e)
             {
@@ -238,8 +289,33 @@ internal static class RexCommand
             if ((done + failed) % 200 == 0) Console.WriteLine($"  {done + failed + skipped}/{files.Count}  {sw.Elapsed:mm\\:ss}");
         }
         Console.WriteLine($"decoded {done}, up to date {skipped}, failed {failed}  in {sw.Elapsed:mm\\:ss}");
+        // Without --pack, stage 1 skips packs that already have results, so files decoded only now would stay out.
+        var redo = o.Packs.Count > 0 || o.Redo ? [] : newlyDecoded.Where(p => File.Exists(Path.Combine(o.Root, p, "metadata.json"))).ToList();
+        if (redo.Count > 0)
+            Console.WriteLine($"These packs were analyzed before their RX2 files could be read. To add those files, run them again with: "
+                              + string.Join(' ', redo.Select(p => $"--pack \"{p}\"")));
         return failed > 0 && done == 0 ? 1 : 0;
     }
+
+    /// <summary>Says whether RX2 files can be read and, if not, how to change that.</summary>
+    public static bool Announce(string? dll)
+    {
+        if (RexLib.TryLoad(dll) is not { } problem)
+        {
+            Console.WriteLine($"RX2 support: yes (REX library {RexLib.Version}, {RexLib.Location})");
+            return true;
+        }
+        Console.WriteLine($"RX2 support: no, {problem}.");
+        Console.WriteLine(HowToGet);
+        return false;
+    }
+
+    const string HowToGet = """
+          RX2 files are read with Reason Studios' REX library, which SampleCompass may not include. Some music programs
+          install it, for example Ableton Live 12 and Native Instruments Kontakt 7: with one of them on this PC,
+          SampleCompass finds the library by itself. If you have the 64-bit "REX Shared Library.dll" somewhere else,
+          add --rex-dll "<path to the file>".
+        """;
 
     static bool UpToDate(string json, long size, long mtime)
     {

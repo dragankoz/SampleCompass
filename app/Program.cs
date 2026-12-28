@@ -19,11 +19,11 @@ internal static class Program
               MCP server (stdio) for searching the index. --selftest checks the CLAP text model and exits.
 
         Options:
-          --backend NAME    where the analyzer runs: wsl (default) or windows (stage 1 only so far)
+          --backend NAME    where the analyzer runs: wsl (default) or windows
           --distro NAME     WSL distribution (default Ubuntu-26.04)
           --analyzer PATH   analyzer folder (default: ~/sample-analyzer in WSL; for windows, the analyzer folder
                             of the repository this program was built in)
-          --rex-dll PATH    REX Shared Library (default: Propellerhead common files)
+          --rex-dll PATH    REX Shared Library, for RX2 files (default: search where Reason Studios installs it)
         """;
 
     static int Main(string[] args)
@@ -68,7 +68,7 @@ internal sealed class Options
     public string Distro = "Ubuntu-26.04";
     public string Backend = "wsl";
     public string? Analyzer;
-    public string RexDll = RexLib.DefaultDll;
+    public string? RexDll;
 
     public string DbPath => Db ?? Path.Combine(Root, "samples.db");
 

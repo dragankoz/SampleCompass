@@ -36,6 +36,8 @@ try {
             & .\.venv\Scripts\python.exe "..\scripts\$s"
             if ($LASTEXITCODE) { throw "$s failed" }
         }
+        & .\.venv\Scripts\python.exe -m sa.ml.stage2 --check   # also downloads MERT and Whisper, about 2 GB
+        if ($LASTEXITCODE) { throw "a stage 2 model does not work (see above)" }
     }
 } finally { Pop-Location }
 "Ready: SampleCompass.exe run --backend windows" + $(if ($Stage2) { " --stage2" })

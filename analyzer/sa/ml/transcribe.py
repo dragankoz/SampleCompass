@@ -67,6 +67,8 @@ class BasicPitch:
 
 class Adtof:
     def __init__(self, device: str = "cuda"):
+        import pretty_midi  # noqa: F401  (run() needs it; a missing package should show when the model loads)
+
         from .adtof.audio import create_adtof_processor
         from .adtof.model import create_frame_rnn_model, load_pytorch_weights
 

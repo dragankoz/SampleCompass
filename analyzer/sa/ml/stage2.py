@@ -110,35 +110,53 @@ def v(rec: dict, sec: str, key: str):
     return (rec.get(sec) or {}).get(key, {}).get("value")
 
 
+class ModelLoadError(RuntimeError):
+    """A model could not be loaded: the pack must not count as finished, or later runs would skip it."""
+
+
 class Stage2:
     def __init__(self, root: Path, device: str = "cuda"):
         self.root = root
         self.analysis = root / ANALYSIS_DIR
         self.device = device
         self._m: dict = {}
+        self._load_error: ModelLoadError | None = None
         self._sing_text = None  # (prompt embeddings, logit scale), made on first use
         self._pack = ""
         self._clap = None  # this pack's stage-1 CLAP vectors, loaded on first use
 
     def model(self, name: str):
         if name not in self._m:
-            t = time.time()
-            if name == "effnet":
-                self._m[name] = eff.EffNet(self.device)
-            elif name == "mert":
-                from .mert_embed import Mert
-                self._m[name] = Mert(self.device)
-            elif name == "whisper":
-                from .whisper import Whisper
-                self._m[name] = Whisper(self.device)
-            elif name == "basic_pitch":
-                from .transcribe import BasicPitch
-                self._m[name] = BasicPitch(self.device)
-            elif name == "adtof":
-                from .transcribe import Adtof
-                self._m[name] = Adtof(self.device)
-            log(f"  loaded {name} in {time.time() - t:.0f}s")
+            try:
+                self._load_model(name)
+            except Exception as e:  # noqa: BLE001
+                # The per-model steps catch errors to keep going after a bad sample, so remember this one for run().
+                self._load_error = ModelLoadError(f"{name} could not be loaded: {type(e).__name__}: {e}")
+                raise self._load_error from e
         return self._m[name]
+
+    def _load_model(self, name: str) -> None:
+        t = time.time()
+        if name == "effnet":
+            self._m[name] = eff.EffNet(self.device)
+        elif name == "mert":
+            from .mert_embed import Mert
+            self._m[name] = Mert(self.device)
+        elif name == "whisper":
+            from .whisper import Whisper
+            self._m[name] = Whisper(self.device)
+        elif name == "basic_pitch":
+            from .transcribe import BasicPitch
+            self._m[name] = BasicPitch(self.device)
+        elif name == "adtof":
+            from .transcribe import Adtof
+            self._m[name] = Adtof(self.device)
+        log(f"  loaded {name} in {time.time() - t:.0f}s")
+
+    def _stop_if_model_failed(self) -> None:
+        if self._load_error:
+            e, self._load_error = self._load_error, None
+            raise e
 
     def unload(self, keep: tuple[str, ...] = ()) -> None:
         """Free GPU memory: the 8 GB card cannot hold every model and still give Whisper room for its batches."""
@@ -221,11 +239,13 @@ class Stage2:
                     t = time.time()
                     fn()
                     self.timing[name] += time.time() - t
+                    self._stop_if_model_failed()
                 done = min((ci + 1) * CHUNK, len(recs))
                 if done % 128 == 0 or done == len(recs):
                     log(f"  {done}/{len(recs)} samples  {done / (time.time() - t0):.1f}/s")
         self.unload()  # Whisper gets the whole card; the other models reload in ~5 s for the next pack
         self._whisper_flush(counts, failures)
+        self._stop_if_model_failed()
         self.unload()
 
         review = [{"id": r["id"], "path": r["path"], **item} for r in data["samples"] for item in r.get("review", [])]
@@ -594,10 +614,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--root", default=DEFAULT_ROOT)
     ap.add_argument("--only", nargs="*", help="pack folder names")
     ap.add_argument("--redo", action="store_true")
+    ap.add_argument("--check", action="store_true", help="only load every model once (downloads missing ones)")
     ap.add_argument("--from", dest="start", metavar="PACK", help="resume: skip the packs sorted before this one")
     a = ap.parse_args(argv)
     root = long_path(a.root)
-    packs = sorted(d for d in root.iterdir() if d.is_dir() and d.name != ANALYSIS_DIR and not d.name.startswith("."))
+    packs = [] if a.check else sorted(d for d in root.iterdir() if d.is_dir() and d.name != ANALYSIS_DIR and not d.name.startswith("."))
     if a.only:
         packs = [d for d in packs if d.name in set(a.only)]
     if a.start:
@@ -615,6 +636,17 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Essentia models are missing ({', '.join(missing)}): run scripts/fetch_essentia_models.py first", file=sys.stderr)
         return 1
     s2 = Stage2(root)
+    if a.check:
+        bad = 0
+        for name in MODELS:
+            try:
+                s2.model(name)
+            except ModelLoadError as e:
+                bad += 1
+                log(f"  FAILED: {e}")
+            s2.unload()
+        log(f"{len(MODELS) - bad} of {len(MODELS)} stage 2 models work")
+        return 1 if bad else 0
     failed = 0
     t0 = time.time()
     for i, d in enumerate(packs, 1):

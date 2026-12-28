@@ -16,16 +16,12 @@ internal static class Runner
         if (windows && o.Stage2 && !File.Exists(Path.Combine(native, ".venv", "Lib", "site-packages", "basic_pitch", "__init__.py")))
             throw new FileNotFoundException("stage 2 is not set up: run scripts\\setup-windows.ps1 -Stage2 first");
 
+        bool rex = RexCommand.Announce(o.RexDll);
         if (Library.EnumerateFiles(o.Root, o.Packs, [".rx2"]).Any())
         {
             Console.WriteLine("== RX2 decoding");
-            if (File.Exists(o.RexDll)) RexCommand.Run(o);
-            else
-                Console.WriteLine($"""
-                    REX Shared Library not found ({o.RexDll}).
-                    RX2 files not decoded before are listed as errors; everything else is analyzed.
-                    Later: install the library, then run the affected packs again with --pack.
-                    """);
+            if (rex) RexCommand.Run(o);
+            else Console.WriteLine("RX2 files that were not decoded before are listed as errors; everything else is analyzed.");
         }
 
         var analyzer = windows ? native : WslAnalyzer(o);

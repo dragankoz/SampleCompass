@@ -280,7 +280,7 @@ class PackRunner:
         return self._clap
 
     def _rex_inputs(self, f: Path) -> tuple[str | None, dict | None, str | None]:
-        """For .rx2: decoded WAV + info written by the Windows tool (SampleIndex rex)."""
+        """For .rx2: decoded WAV + info written by the Windows tool (SampleCompass rex)."""
         if f.suffix.lower() != ".rx2":
             return None, None, None
         rel = f.relative_to(self.root)
@@ -290,7 +290,7 @@ class PackRunner:
         if rex.get("error"):
             return None, None, f"RX2 decode failed: {rex['error']}"
         if not wav.exists():
-            return None, None, "RX2 not decoded yet: run 'SampleIndex rex' on Windows first"
+            return None, None, "RX2 not decoded: it needs the REX library (SampleCompass run says how to get it)"
         return str(wav), rex, None
 
     def run(self, pack_dir: Path, delete_old_meta: bool = True) -> dict:
