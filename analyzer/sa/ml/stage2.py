@@ -73,7 +73,7 @@ SPEECH_MIN_WPS = 0.4
 # to small's 12, and it missed 10 of 39 non-English vocals in BestService_SpiritualVoices).
 DRUM_PACK_SHARE = 0.8
 WHISPER_BATCH = 32
-WHISPER_BATCH_CPU = 4
+WHISPER_BATCH_CPU = 4  # 32 in full precision needed over 6 GB on top of the model's 3
 WHISPER_MAX_S = 30.0
 INCOMPLETE = 3  # exit code: every pack is done, but some samples were missed because memory ran out
 # Singing vs speech. The word thresholds above also pass clear singing in vocal packs whose category CLAP got wrong
