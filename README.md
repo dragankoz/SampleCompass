@@ -1,8 +1,34 @@
 # SampleCompass
 
-Makes a large sample library (~137k files) searchable from Claude. It listens to every sample (tempo, key, root note,
-loudness, sound category, lyrics, transcribed MIDI, audio embeddings), builds one SQLite index, and serves it to
-Claude as the **sample-library** MCP server.
+**You have a huge sample library, but you don't know what's in it, and Claude can't help you find anything.**
+
+SampleCompass listens to every sample you own and sorts the whole library automatically: what each sound is, whether it's
+a loop or a one-shot, its tempo, key, root note and loudness. Then you ask Claude in plain words, and it finds the right
+samples and tells you where they are, ready to drop into your DAW project.
+
+Things you can ask:
+
+- "What's in my sample library?"
+- "Show me 124 BPM house drum loops."
+- "Find kick one-shots with a short tail."
+- "Find bass one-shots in F."
+- "Which melodic loops fit with A minor at around 128 BPM? Half time is fine."
+- "Give me 10 samples that sound like this one, from other packs."
+- "Which of my packs have the most vocal loops?"
+- "Find a warm, detuned analog pad." ¹
+- "Find a crunchy breakbeat with vinyl noise." ¹
+- "Find vocal loops with the word *love* in the lyrics." ²
+- "Show me drum loops that are four on the floor and come with MIDI." ²
+- "Load the best match into Ableton on a new audio track." ³
+
+¹ Needs the optional CLAP text model. ² Needs the second analysis stage, which needs WSL2 on Windows. Both are under
+[Optional downloads](#optional-downloads). ³ Needs a separate connector that lets Claude control your DAW, such as
+LiveBridge for Ableton Live. Without one, drag the file in yourself.
+
+Your samples stay on your computer and are never changed. Claude sees only the search results, such as file names, tempo
+and key, not the audio.
+
+## About this repository
 
 This repository combines [SampleIndex](https://github.com/dragankoz/SampleIndex) and
 [sample-analyzer](https://github.com/dragankoz/sample-analyzer), with the full history of both. **It is work in
@@ -70,7 +96,7 @@ For the Claude desktop app, add this to `%APPDATA%\Claude\claude_desktop_config.
     "args": ["serve", "--root", "D:\\Samples"] } } }
 ```
 
-Then ask Claude, for example, "Show me 124 BPM drum loops" or "Find bass one-shots in F".
+Then ask Claude for something, such as one of the examples at the top of this page.
 
 ### macOS
 
