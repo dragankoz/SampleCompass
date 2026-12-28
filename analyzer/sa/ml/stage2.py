@@ -19,7 +19,7 @@ metadata.json already lists stage 2, unless --redo.
 Speed: every other model is unloaded before Whisper runs (on the 8 GB card Whisper ran ~6x slower squeezed in
 beside them), Whisper batches 32 clips, and packs that are 80 % drums get no speech probe.
 
-Run: .venv-s2/bin/python -m sa.ml.stage2 [--root /mnt/j/Wav] [--only PACK ...] [--redo] [--from PACK]
+Run (on Windows with .venv\\Scripts\\python.exe): .venv-s2/bin/python -m sa.ml.stage2 [--root /mnt/j/Wav] [--only PACK ...] [--redo] [--from PACK]
 """
 
 from __future__ import annotations
@@ -45,6 +45,7 @@ import soxr
 from ..fields import F
 from ..music import camelot, keys_related
 from ..pack import ANALYSIS_DIR, NEW_META, log, summarize, write_json_atomic
+from ..system import DEFAULT_ROOT, long_path, utf8_output
 from . import effnet as eff
 from .mert_embed import MAX_S as MERT_MAX_S
 from .mert_embed import SR as MERT_SR
@@ -588,13 +589,14 @@ def run_stage2(root: Path, folder: Path, redo: bool = False) -> dict | None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    utf8_output()
     ap = argparse.ArgumentParser(prog="sa.ml.stage2")
-    ap.add_argument("--root", default="/mnt/j/Wav")
+    ap.add_argument("--root", default=DEFAULT_ROOT)
     ap.add_argument("--only", nargs="*", help="pack folder names")
     ap.add_argument("--redo", action="store_true")
     ap.add_argument("--from", dest="start", metavar="PACK", help="resume: skip the packs sorted before this one")
     a = ap.parse_args(argv)
-    root = Path(a.root)
+    root = long_path(a.root)
     packs = sorted(d for d in root.iterdir() if d.is_dir() and d.name != ANALYSIS_DIR and not d.name.startswith("."))
     if a.only:
         packs = [d for d in packs if d.name in set(a.only)]
@@ -607,6 +609,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if not ADTOF_WEIGHTS.exists() or not (Path(__file__).parent / "adtof" / "model.py").exists():
         print("the drum transcription model is missing: run scripts/fetch_adtof.py first", file=sys.stderr)
+        return 1
+    missing = [n for n in (eff.EFFNET, *eff.HEADS.values()) if not (eff.MODEL_DIR / f"{n}.onnx").exists()]
+    if missing:
+        print(f"Essentia models are missing ({', '.join(missing)}): run scripts/fetch_essentia_models.py first", file=sys.stderr)
         return 1
     s2 = Stage2(root)
     failed = 0

@@ -1,0 +1,32 @@
+# Stage 2 on Windows: what it needs on top of uv.lock, in the same .venv (setup-windows.ps1 installs it with --no-deps).
+# Same versions as requirements-s2.txt (WSL). --no-deps because basic-pitch asks for an old TensorFlow it doesn't need
+# here. essentia-tensorflow is left out: it has no Windows build, and native/essentia-helper does its work.
+basic-pitch==0.4.0
+certifi==2026.11.20
+charset-normalizer==3.5.3
+cloudpickle==3.1.3
+decorator==5.3.2
+einops==0.8.2
+flatbuffers==25.12.19
+importlib-resources==7.1.0
+joblib==1.6.0
+lazy-loader==0.6
+librosa==1.0.1
+llvmlite==0.50.0
+mir-eval==0.8.2
+ml-dtypes==0.7.0
+msgpack==1.2.4
+narwhals==2.31.0
+nnaudio==0.3.4
+numba==0.68.1
+onnx==1.23.2
+onnxruntime-gpu==1.32.0
+platformdirs==4.14.10
+pooch==1.9.0
+pretty-midi==0.2.11.post0
+protobuf==7.37.0
+requests==2.34.2
+resampy==0.4.3
+scikit-learn==1.10.0
+threadpoolctl==3.8.0
+urllib3==2.8.0

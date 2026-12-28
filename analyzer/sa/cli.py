@@ -9,14 +9,13 @@ import sys
 import time
 from pathlib import Path
 
-from .system import DEFAULT_ROOT, fpcalc, long_path, utf8_output, venv_python
+from .system import DEFAULT_ROOT, fpcalc, long_path, stage2_python, utf8_output
 
-# Stage 2 needs its own environment (its torch/transformers/basic-pitch pins conflict with stage 1's).
-STAGE2_PYTHON = venv_python(Path(__file__).resolve().parents[1] / ".venv-s2")
+STAGE2_PYTHON = stage2_python()
 
 
 def run_stage2(root: Path, packs: list[str] | None, redo: bool = False) -> int:
-    """Run stage 2 in .venv-s2 as a child process (models load once for all the packs)."""
+    """Run stage 2 as a child process in its environment (models load once for all the packs)."""
     if not STAGE2_PYTHON.exists():
         print(f"stage 2 environment not found: {STAGE2_PYTHON}", file=sys.stderr)
         return 1

@@ -191,7 +191,7 @@ Stage 2 is undone and redone cleanly with `--redo` (`Stage2._reset`).
 
 ### metadata.json format (schema `sample-analyzer/1`)
 Top level: `schema`, `generator`, `created`, `pack`, `path`, `about`, `stages_completed` ([1] or [1, 2]),
-`models`, `summary`, `review_queue`, `midi_files`, `samples`, and after stage 2 `stage2`.
+`models`, `summary`, `review_queue`, `midi_files`, `not_audio` (files with an audio extension that are something else), `samples`, and after stage 2 `stage2`.
 Each sample: `id` (hash of the relative path), `path`, `folder`, `filename`, then sections (`file`, `technical`,
 `envelope`, `timbre`, `metadata`, `loop`, `pitch`, `ml`, `vocal`) of **fields**:
 

@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from .. import ess
+from ..pack import log
 
 MODEL_DIR = Path(__file__).resolve().parents[2] / "models" / "essentia"
 SR = 16000
@@ -63,6 +64,8 @@ class EffNet:
         meta = json.loads((MODEL_DIR / f"{EFFNET}.json").read_text(encoding="utf-8"))
         self.sess = ort.InferenceSession(str(MODEL_DIR / f"{EFFNET}.onnx"), so, providers=prov)
         self.provider = self.sess.get_providers()[0]
+        if device == "cuda" and self.provider != "CUDAExecutionProvider":
+            log("  EffNet runs on the CPU: ONNX Runtime could not use CUDA")
         self.inp = self.sess.get_inputs()[0].name
         self.out_names = [o.name for o in self.sess.get_outputs()]
         # ONNX output names differ from the TF names in the JSON; pick them by width.

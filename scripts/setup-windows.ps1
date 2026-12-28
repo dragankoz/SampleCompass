@@ -1,6 +1,7 @@
-# Set up the analyzer (stage 1) to run directly on Windows, without WSL. Everything stays inside this repository:
+# Set up the analyzer to run directly on Windows, without WSL: stage 1, and with -Stage2 also stage 2. Everything stays inside this repository:
 # analyzer\.venv (Python 3.14 and packages, several GB because of PyTorch) and native\fpcalc. Needs uv
 # (https://docs.astral.sh/uv/) and an NVIDIA driver; uv fetches Python itself if it is missing.
+param([switch]$Stage2)
 $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $repo = Split-Path $PSScriptRoot -Parent
@@ -24,11 +25,17 @@ Push-Location "$repo\analyzer"
 try {
     # PowerShell 5.1 treats redirected progress text as an error; the exit codes are checked instead
     $ErrorActionPreference = "Continue"
-    uv sync --locked
+    uv sync --locked --inexact   # inexact: keep the stage 2 packages of an earlier -Stage2
     if ($LASTEXITCODE) { throw "uv sync failed" }
     & .\.venv\Scripts\python.exe -c "import torch; from sa import ess; import numpy as np; print('Essentia helper:', ess.onset_rate(np.zeros(44100, np.float32))[1], '| CUDA:', torch.cuda.is_available())"
     if ($LASTEXITCODE) { throw "the environment does not work" }
-    & .\.venv\Scripts\python.exe ..\scripts\fetch_adtof.py   # drum transcription, for stage 2
-    if ($LASTEXITCODE) { throw "could not download ADTOF" }
+    if ($Stage2) {
+        uv pip install --python .\.venv\Scripts\python.exe --no-deps -r requirements-stage2-windows.txt
+        if ($LASTEXITCODE) { throw "installing the stage 2 packages failed" }
+        foreach ($s in "fetch_adtof.py", "fetch_essentia_models.py") {   # drum transcription; genre, mood, instruments
+            & .\.venv\Scripts\python.exe "..\scripts\$s"
+            if ($LASTEXITCODE) { throw "$s failed" }
+        }
+    }
 } finally { Pop-Location }
-"Ready: SampleCompass.exe run --backend windows"
+"Ready: SampleCompass.exe run --backend windows" + $(if ($Stage2) { " --stage2" })

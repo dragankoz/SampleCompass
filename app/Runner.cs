@@ -4,7 +4,7 @@ namespace SampleIndex;
 
 /// <summary>
 /// The 'run' command: decode RX2, run stage 1 (output streams to this console), optionally stage 2 (its own Python
-/// environment, .venv-s2), then rebuild the index. The analyzer runs in WSL or, for stage 1, directly on Windows.
+/// environment in WSL, .venv-s2), then rebuild the index. The analyzer runs in WSL or directly on Windows.
 /// </summary>
 internal static class Runner
 {
@@ -12,8 +12,9 @@ internal static class Runner
     {
         bool windows = o.Backend == "windows";
         // Checked before any work, so a long run doesn't stop halfway.
-        if (windows && o.Stage2) throw new ArgumentException("stage 2 does not run on Windows yet: use --backend wsl");
         var native = windows ? WindowsAnalyzer(o.Analyzer) : "";
+        if (windows && o.Stage2 && !File.Exists(Path.Combine(native, ".venv", "Lib", "site-packages", "basic_pitch", "__init__.py")))
+            throw new FileNotFoundException("stage 2 is not set up: run scripts\\setup-windows.ps1 -Stage2 first");
 
         if (Library.EnumerateFiles(o.Root, o.Packs, [".rx2"]).Any())
         {
@@ -45,11 +46,13 @@ internal static class Runner
 
         if (o.Stage2)
         {
-            Console.WriteLine("== analysis, stage 2 (WSL)");
-            List<string> c = [analyzer + "/.venv-s2/bin/python", "-m", "sa.ml.stage2", "--root", root];
+            Console.WriteLine($"== analysis, stage 2 ({(windows ? "Windows" : "WSL")})");
+            List<string> c = ["-m", "sa.ml.stage2", "--root", root];
             if (o.Redo) c.Add("--redo");
             if (o.Packs.Count > 0) { c.Add("--only"); c.AddRange(o.Packs); }
-            failures += Wsl(o.Distro, analyzer, c);
+            failures += windows
+                ? Start(WindowsPython(analyzer), analyzer, c)
+                : Wsl(o.Distro, analyzer, [analyzer + "/.venv-s2/bin/python", .. c]);
         }
 
         Console.WriteLine("== index");

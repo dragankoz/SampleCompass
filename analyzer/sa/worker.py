@@ -76,11 +76,27 @@ def run_fpcalc(path: Path) -> dict:
         return {"error": str(e)[:200]}
 
 
+def not_audio(path: Path) -> str | None:
+    """What an unreadable file with an audio extension really is, or None. Seen in sample packs: empty .aif files,
+    Logic EXS24 instruments and a PDF saved as .aif."""
+    if path.stat().st_size == 0:
+        return "empty file"
+    with open(path, "rb") as f:
+        head = f.read(20)
+    if head[16:20] in (b"SOBT", b"TBOS"):  # big-endian (PowerPC Mac) / little-endian
+        return "EXS24 sampler instrument"
+    if head.startswith(b"%PDF-"):
+        return "PDF document"
+    return None
+
+
 def analyze_file(abs_path: str, rel_path: str, audio_path: str | None = None, rex: dict | None = None) -> dict:
     """abs_path: the original file. audio_path: file to decode (differs for RX2 -> decoded WAV)."""
     try:
         return _analyze(Path(abs_path), rel_path, Path(audio_path) if audio_path else None, rex)
     except Exception as e:  # noqa: BLE001
+        if isinstance(e, sf.LibsndfileError) and audio_path is None and (what := not_audio(Path(abs_path))):
+            return {"path": rel_path, "not_audio": what}
         return {"id": sample_id(rel_path), "path": rel_path, "error": f"{type(e).__name__}: {e}",
                 "traceback": traceback.format_exc(limit=6)}
 

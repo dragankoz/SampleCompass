@@ -298,7 +298,7 @@ class PackRunner:
         pack_dir = pack_dir.resolve()
         files = discover(pack_dir)
         log(f"{pack_dir.name}: {len(files)} audio files")
-        jobs, recs = [], []
+        jobs, recs, not_audio = [], [], []
         for f in files:
             rel = rel_win(f, self.root)
             audio, rex, err = self._rex_inputs(f)
@@ -316,7 +316,7 @@ class PackRunner:
             clip = rec.pop("_clap_clip", None)
             if clip is not None:
                 clips.append((rec, clip))
-            recs.append(rec)
+            (not_audio if "not_audio" in rec else recs).append(rec)
             if len(clips) >= 48:
                 self._clap_batch(clips, emb)
                 clips = []
@@ -329,6 +329,10 @@ class PackRunner:
             if not r.get("error") and "metadata" in r and "category" not in r["metadata"]:
                 decide_category(r, None)
 
+        if not_audio:
+            not_audio.sort(key=lambda r: r["path"].lower())
+            kinds = Counter(r["not_audio"] for r in not_audio)
+            log(f"  left out, not audio: {', '.join(f'{n} x {k}' for k, n in kinds.items())}")
         find_duplicates(recs, emb)
         midi_links = link_midi(discover(pack_dir, MIDI_EXT), recs, self.root)
         apply_midi_links(recs, midi_links)
@@ -353,6 +357,7 @@ class PackRunner:
             "summary": summarize(recs),
             "review_queue": review,
             "midi_files": midi_links,
+            "not_audio": not_audio,
             "samples": recs,
         }
         out = pack_dir / NEW_META

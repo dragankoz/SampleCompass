@@ -9,7 +9,9 @@ owner's existing installation, which stays in use until this one replaces it.
 
 - The program is `SampleCompass.exe`. The C# namespace is still `SampleIndex`; the MCP server is still `sample-library`.
 - `run --backend wsl` (default) works as before. `run --backend windows` starts `analyzer\.venv\Scripts\python.exe -m sa.cli`
-  in this repository (found by walking up from the exe, or `--analyzer PATH`); stage 1 only.
+  in this repository (found by walking up from the exe, or `--analyzer PATH`). With `--stage2` it also runs
+  `sa.ml.stage2` in the same environment, which needs `scripts\setup-windows.ps1 -Stage2` first: it installs
+  `analyzer/requirements-stage2-windows.txt` on top of `uv.lock` and the models of the two `scripts/fetch_*.py`.
 - `analyzer/sa/ess.py` is the only place that touches Essentia: the Python package on Linux and macOS, the helper
   program on Windows. `SA_ESSENTIA=helper|package` forces one, `SA_ESSENTIA_HELPER` picks another helper build.
 - `analyzer/sa/system.py` holds the other platform differences: default root, `\\?\` long paths, `fpcalc`, UTF-8 output.

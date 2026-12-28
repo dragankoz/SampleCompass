@@ -35,6 +35,11 @@ def venv_python(venv: Path) -> Path:
     return venv / ("Scripts/python.exe" if WINDOWS else "bin/python")
 
 
+def stage2_python() -> Path:
+    """Stage 2 has its own environment (.venv-s2) on Linux; on Windows it shares stage 1's."""
+    return venv_python(REPO / "analyzer" / (".venv" if WINDOWS else ".venv-s2"))
+
+
 def fpcalc() -> str | None:
     """Chromaprint's fpcalc: SA_FPCALC, then native/fpcalc/ in this repository (setup-windows.ps1), then PATH."""
     if os.environ.get("SA_FPCALC"):

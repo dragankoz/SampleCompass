@@ -13,6 +13,7 @@ import torch
 
 from ..midi import _ks_key, _max_poly
 from ..music import midi_to_name
+from ..pack import log
 
 DRUM_NAMES = {35: "kick", 38: "snare", 47: "tom", 42: "hihat", 49: "cymbal"}
 ADTOF_WEIGHTS = Path(__file__).resolve().parents[2] / "models" / "adtof" / "adtof_frame_rnn_pytorch_weights.pth"
@@ -38,6 +39,8 @@ class BasicPitch:
                 ("CUDAExecutionProvider", {"cudnn_conv_algo_search": "HEURISTIC"}), "CPUExecutionProvider"])
             if sess.get_providers()[0] == "CUDAExecutionProvider":
                 self.model.model = sess
+            else:
+                log("  Basic Pitch runs on the CPU: ONNX Runtime could not use CUDA")
 
     def run(self, audio_path: str, bpm: float | None, midi_out: Path) -> dict:
         from basic_pitch.inference import predict
