@@ -24,6 +24,18 @@ owner's existing installation, which stays in use until this one replaces it.
   `mac.yml` runs it on GitHub's Macs. Never put real samples in the repository or in a workflow.
 - The search filters from SampleIndex PR #1 (decay, brightness, tuning) are included.
 
+## Windows installer
+
+- `installer/build.ps1` (on Windows) publishes the program with .NET inside, collects the tracked analyzer files, uv and
+  Microsoft's C++ runtime in `installer/payload/` and compiles `SampleCompass.iss` with Inno Setup. The workflow
+  `windows.yml` does that and tests the result on a machine without the C++ runtime. GitHub has no NVIDIA machines for it.
+- An installed copy is recognized by `tools\uv.exe` next to the exe (`Installed` in `app/Setup.cs`). There `--backend` is
+  native by default, and everything `setup` downloads stays in the installation folder, which the uninstaller removes.
+- `app/Setup.cs` picks PyTorch's NVIDIA build when the driver supports CUDA 13 and a test calculation works, else the
+  processor build. Its `TorchVersion` must match `analyzer/uv.lock`. A changed package list makes the next `setup` install again.
+- `app/Guide.cs` is the window the Start menu opens; `SampleCompass guide` runs the same with piped answers, for tests.
+- Never bundle the REX library, the models or ADTOF's code. Ask the owner before publishing a release.
+
 ## Essentia helper
 
 `native/essentia-helper/build-windows.sh` cross-compiles `bin/essentia-helper.exe` on Ubuntu; the built exe is committed
