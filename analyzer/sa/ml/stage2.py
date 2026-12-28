@@ -45,7 +45,7 @@ import soxr
 from ..fields import F
 from ..music import camelot, keys_related
 from ..pack import ANALYSIS_DIR, NEW_META, log, summarize, write_json_atomic
-from ..system import DEFAULT_ROOT, long_path, torch_device, utf8_output
+from ..system import DEFAULT_ROOT, long_path, memory_gb, torch_device, utf8_output
 from . import effnet as eff
 from .mert_embed import MAX_S as MERT_MAX_S
 from .mert_embed import SR as MERT_SR
@@ -242,12 +242,16 @@ class Stage2:
                     t = time.time()
                     fn()
                     self.timing[name] += time.time() - t
+                    self._log_memory(name)
                     self._stop_if_model_failed()
                 done = min((ci + 1) * CHUNK, len(recs))
                 if done % 128 == 0 or done == len(recs):
                     log(f"  {done}/{len(recs)} samples  {done / (time.time() - t0):.1f}/s")
+        self._log_memory("before unloading", always=True)
         self.unload()  # Whisper gets the whole card; the other models reload in ~5 s for the next pack
+        self._log_memory("before Whisper", always=True)
         self._whisper_flush(counts, failures)
+        self._log_memory("after Whisper", always=True)
         self._stop_if_model_failed()
         self.unload()
 
@@ -267,6 +271,12 @@ class Stage2:
             f"{'; failures ' + str(dict(failures)) if sum(failures.values()) else ''})"
             f"  time: {', '.join(f'{k} {s:.0f}s' for k, s in self.timing.items())}")
         return data
+
+    @staticmethod
+    def _log_memory(what: str, always: bool = False) -> None:
+        if always or os.environ.get("SA_MEMORY"):
+            used, free = memory_gb()
+            log(f"  memory {what}: {used:.1f} GB used, {free:.1f} GB free")
 
     def _safe_load(self, rec: dict):
         try:
