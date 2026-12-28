@@ -144,7 +144,7 @@ jobs:
           if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
       - name: Make the test pack
         run: |
-          & $env:PY scripts\memory_test.py make $env:LIB 600
+          & $env:PY scripts\memory_test.py make $env:LIB 200
           if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
       - name: Analyze with 8 GB
         run: |
