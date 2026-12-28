@@ -38,7 +38,7 @@ owner's existing installation, which stays in use until this one replaces it.
 
 ## Mac installer
 
-- `installer/build-mac.sh` (on an Apple Silicon Mac) makes `installer/output/SampleCompass-<version>-mac.pkg`; the workflow
+- `installer/build-mac.sh` (on any Mac) makes `installer/output/SampleCompass-<version>-mac.pkg`; the workflow
   `mac-installer.yml` does that and tests it on macOS 15 and 26 without developer tools. It uses the same `Setup.cs`,
   `Guide.cs` and `ClaudeConfig.cs` as the Windows installer.
 - It installs for the current user only: everything in `~/Library/Application Support/SampleCompass` (the program, and what

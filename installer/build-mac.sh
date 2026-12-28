@@ -1,10 +1,10 @@
 #!/bin/bash
-# Builds installer/output/SampleCompass-<version>-mac.pkg on a Mac with Apple Silicon. Needs the .NET 11 SDK, Xcode or its
+# Builds installer/output/SampleCompass-<version>-mac.pkg on a Mac, also on an Intel one. Needs the .NET 11 SDK, Xcode or its
 # command line tools, uv and Git. The package is not signed: that needs a paid Apple Developer account.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-[ "$(uname -s)-$(uname -m)" = "Darwin-arm64" ] || { echo "this needs a Mac with Apple Silicon" >&2; exit 1; }
+[ "$(uname -s)" = "Darwin" ] || { echo "this needs a Mac" >&2; exit 1; }
 version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' app/SampleCompass.csproj)
 payload=installer/payload
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
