@@ -3,6 +3,8 @@
   python scripts/memory_test.py make  <folder> [files]         write a pack of loops and one-shots of many lengths
   python scripts/memory_test.py limit <GB> <program> [args]    run a program with at most this much memory (Windows)
   python scripts/memory_test.py check <folder>                 every sample must have all its results
+  python scripts/memory_test.py forget <folder> old|new        make it look as if Whisper had run out of memory, noted
+                                                               the way installer 0.1.0 did, or as now for 5 samples
 
 Run it with the analyzer's Python.
 """
@@ -69,7 +71,21 @@ def check(root: Path) -> int:
     failures = {k: n for k, n in d["summary"]["stage2"]["failures"].items() if n}
     lyrics = sum("lyrics" in (r.get("vocal") or {}) for r in d["samples"])
     print(f"{len(d['samples'])} samples, {len(bad)} with errors, failures {failures}, {lyrics} heard by Whisper")
-    return 1 if bad or failures or lyrics < VOCALS else 0
+    probed = d["summary"]["stage2"].get("whisper", 0)
+    return 1 if bad or failures or min(lyrics, probed) < VOCALS else 0
+
+
+def forget(root: Path, how: str) -> None:
+    p = root / PACK / "metadata.json"
+    d = json.loads(p.read_text(encoding="utf-8"))
+    heard = [r for r in d["samples"] if "lyrics" in (r.get("vocal") or {})][:5 if how == "new" else None]
+    for r in heard:
+        del r["vocal"]["lyrics"]
+        if how == "new":
+            r["stage2_missing"] = ["whisper"]
+    d["summary"]["stage2"]["failures"]["whisper"] = len(heard)
+    p.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+    print(f"{len(heard)} samples to do again")
 
 
 if __name__ == "__main__":
@@ -80,5 +96,7 @@ if __name__ == "__main__":
         sys.exit(limit(float(a[1]), a[2:]))
     elif a[:1] == ["check"]:
         sys.exit(check(Path(a[1])))
+    elif a[:1] == ["forget"]:
+        forget(Path(a[1]), a[2])
     else:
         sys.exit(__doc__)
