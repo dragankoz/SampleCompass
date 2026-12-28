@@ -43,7 +43,7 @@ $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory | S
 if (-not $crt) { throw "Visual C++ redistributable files not found in $vs" }
 Copy-Item "$($crt.FullName)\*.dll" $payload
 
-# The longest path inside a finished installation, measured in the test of the first build (.github/workflows/windows.yml)
+# MaxTail: the longest path inside a finished installation; 160 in the first test (.github/workflows/windows.yml prints it)
 $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
 if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
 & $iscc /Qp /DMaxTail=170 "$PSScriptRoot\SampleCompass.iss"

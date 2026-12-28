@@ -264,8 +264,8 @@ internal static class Setup
         return p.ExitCode;
     }
 
-    /// <summary>GB on the disk while installing, download cache included (see installer/README.md for the measurements).</summary>
-    public static int NeededGb(string device, bool stage2) => (device == "nvidia" ? 9 : 5) + (stage2 ? 3 : 0);
+    /// <summary>GB of free disk space to ask for. Measured in December 2026 for the full setup: 8 with NVIDIA, 5.6 without.</summary>
+    public static int NeededGb(string device, bool stage2) => (device == "nvidia" ? 7 : 4) + (stage2 ? 3 : 0);
 
     static void CheckDisk(Installed.SetupState state, string device, bool stage2)
     {

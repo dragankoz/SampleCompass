@@ -53,7 +53,7 @@ Type: dirifempty; Name: "{app}"
 Type: filesandordirs; Name: "{localappdata}\SampleCompass"
 
 [Messages]
-SelectDirLabel3=Setup will install [name] into the following folder. The parts it downloads on the first start (5 to 12 GB) go there too.
+SelectDirLabel3=Setup will install [name] into the following folder. The parts it downloads on the first start (4 to 10 GB) go there too.
 
 [Code]
 // The packages have paths of up to {#MaxTail} characters, and not every program can go past Windows' limit of 260.

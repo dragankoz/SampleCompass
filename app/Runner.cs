@@ -94,7 +94,11 @@ internal static class Runner
     {
         var psi = new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = cwd ?? "" };
         foreach (var a in cmd) psi.ArgumentList.Add(a);
-        if (Installed.Here) Installed.Isolate(psi.Environment);
+        if (Installed.Here)
+        {
+            Installed.Isolate(psi.Environment);
+            psi.Environment["HF_HUB_OFFLINE"] = "1";  // setup downloaded the models, so the analysis needs no internet
+        }
         foreach (var e in Env) psi.Environment[e.Split('=')[0]] = e.Split('=')[1];
         using var p = Process.Start(psi)!;
         p.WaitForExit();
