@@ -101,8 +101,8 @@ Then ask Claude for something, such as one of the examples at the top of this pa
 
 ### macOS
 
-**Little tested so far:** it passed an automatic test with a few generated sounds and one speech clip on an Apple Silicon
-Mac with macOS 26. The test hasn't been completed on macOS 15 yet.
+**Little tested so far:** it passed an automatic test with a few generated sounds and one speech clip on Apple Silicon
+Macs with macOS 15 and macOS 26.
 Nobody has used it on a real library or with Claude on a Mac yet. Try it on one or two packs first.
 
 **Requirements**
