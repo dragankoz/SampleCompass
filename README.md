@@ -155,7 +155,8 @@ and none for Reason that loads samples.
 
 - Analysis in WSL works as before and is still the default: without `--backend windows`, `run` uses WSL.
 - `run --backend windows` runs stage 1 without WSL. On 1,496 WAV files it gave the same tempo, key, root
-  note, type and category as WSL for all but 4. MP3, AIFF and RX2 are not tested this way yet.
+  note and type as WSL, and one different category. On 190 MP3 and AIFF files, six differed, mostly long sound effects
+  that can also change between two WSL runs. RX2 is not tested this way yet.
 - Stage 2 still needs WSL. Nothing has been tried on macOS.
 
 Details for developers: [AGENTS.md](AGENTS.md).
