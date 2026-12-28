@@ -81,7 +81,7 @@ def chord_loop(bpm: float, chords: list[list[int]]) -> np.ndarray:
 def make(root: Path) -> None:
     rng = np.random.default_rng(1)
     a, b = root / PACK_A, root / PACK_B
-    (a / "Loops").mkdir(parents=True), (b / "Sub").mkdir(parents=True)
+    (a / "Loops").mkdir(parents=True), (b / "Takes").mkdir(parents=True)
 
     def write(p: Path, x: np.ndarray, fmt: str, sub: str | None = None) -> None:
         sf.write(p, (x / max(1.0, np.abs(x).max() * 1.05)).astype(np.float32), SR, format=fmt, subtype=sub)
@@ -91,16 +91,16 @@ def make(root: Path) -> None:
     write(a / "Loops" / "beat loop 128 bpm.mp3", drum_loop(128, 4, rng), "MP3")
     write(a / "kick 01.wav", kick(), "WAV", "PCM_16")
     write(a / "closed hat 01.wav", noise(0.08, 60, rng, high=True), "WAV", "PCM_16")
-    write(b / "Sub" / "bass one shot.wav", tone(29, 1.5), "WAV", "PCM_16")                       # F1
+    write(b / "Takes" / "bass one shot.wav", tone(29, 1.5), "WAV", "PCM_16")                       # F1
     am = [[57, 60, 64], [53, 57, 60], [50, 53, 57], [52, 56, 59]]                                # Am F Dm E
-    write(b / "Sub" / "chords 120 bpm.wav", chord_loop(120, am), "WAV", "PCM_16")
+    write(b / "Takes" / "chords 120 bpm.wav", chord_loop(120, am), "WAV", "PCM_16")
     (b / "empty.aif").write_bytes(b"")
     with urllib.request.urlopen(SPEECH_URL, timeout=60) as r:
         data = r.read()
     if hashlib.sha256(data).hexdigest() != SPEECH_SHA256:
         raise SystemExit(f"{SPEECH_URL} is not the expected file")
     x, sr = sf.read(io.BytesIO(data), dtype="float32")
-    sf.write(b / "Sub" / "track 07.wav", x, sr, subtype="PCM_16")  # a name that says nothing: the speech probe must find it
+    sf.write(b / "Takes" / "track 07.wav", x, sr, subtype="PCM_16")  # a name that says nothing: the speech probe must find it
     print(f"{sum(1 for p in root.rglob('*') if p.is_file())} files in {root}")
 
 
