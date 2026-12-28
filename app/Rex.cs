@@ -52,6 +52,7 @@ internal static unsafe class RexLib
     public static string? TryLoad(string? given)
     {
         if (_lib != 0) return null;
+        if (!OperatingSystem.IsWindows()) return "reading RX2 files works only on Windows so far";
         string? problem = null;
         // Newest first: 1.8.1 renders some loops more accurately than 1.7.0 (compared with the original WAVs of a pack).
         var found = (given is null ? Candidates() : [given]).Where(File.Exists).OrderByDescending(FileVersion);
@@ -321,15 +322,15 @@ internal static class RexCommand
             return true;
         }
         Console.WriteLine($"RX2 support: no, {problem}.");
-        Console.WriteLine(HowToGet);
+        if (OperatingSystem.IsWindows()) Console.WriteLine(HowToGet);
         return false;
     }
 
     const string HowToGet = """
-          RX2 files are read with Reason Studios' REX library, which SampleCompass may not include. Some music programs
-          install it, for example Ableton Live 12 and Native Instruments Kontakt 7: with one of them on this PC,
-          SampleCompass finds the library by itself. If you have the 64-bit "REX Shared Library.dll" somewhere else,
-          add --rex-dll "<path to the file>".
+          RX2 files are read with Reason Studios' REX library, which SampleCompass may not include. The free Kontakt 8
+          Player from Native Instruments installs it: https://www.native-instruments.com/products/kontakt-player
+          Ableton Live Standard and Suite come with it too. SampleCompass then finds the library by itself. If you have
+          the 64-bit "REX Shared Library.dll" somewhere else, add --rex-dll "<path to the file>".
         """;
 
     static bool UpToDate(string json, long size, long mtime)
