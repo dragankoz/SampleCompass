@@ -4,7 +4,7 @@ name: Mac installer
 on:
   workflow_dispatch:
   push:
-    paths: ["app/**", "analyzer/**", "installer/build-mac.sh", "installer/THIRD-PARTY-mac.txt", "installer/mac/**", "scripts/fetch_*.py", "scripts/smoke_test.py", ".github/workflows/mac-installer.yml"]
+    paths: ["app/**", "analyzer/**", "installer/build-mac.sh", "installer/THIRD-PARTY-mac.txt", "installer/mac/**", "scripts/fetch_*.py", "scripts/smoke_test.py", "scripts/memory_test.py", ".github/workflows/mac-installer.yml"]
 permissions:
   contents: read
 concurrency:
@@ -128,6 +128,15 @@ jobs:
       - name: Check the results
         run: |
           "$APP/analyzer/.venv/bin/python" scripts/smoke_test.py check "$LIB" "$APP/SampleCompass"
+      - name: A larger pack (these Macs have 7.5 GB of memory)
+        env:
+          SA_MEMORY: 1
+        run: |
+          "$APP/analyzer/.venv/bin/python" scripts/memory_test.py make "$HOME/memory" 300
+          sysctl vm.swapusage
+          /usr/bin/time -l "$APP/SampleCompass" run --root "$HOME/memory" --stage2 2>&1 | grep -v "Loading weights"
+          sysctl vm.swapusage
+          "$APP/analyzer/.venv/bin/python" scripts/memory_test.py check "$HOME/memory"
       - name: Install again over it (an update keeps the downloads)
         run: |
           installer -pkg setup/*.pkg -target CurrentUserHomeDirectory
