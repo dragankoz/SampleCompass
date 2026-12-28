@@ -160,7 +160,7 @@ internal static class Guide
                 ? "Include genre, mood, instruments, lyrics and MIDI?"
                 : "Include genre, mood, instruments, lyrics and MIDI? That is very slow without an NVIDIA card.", state.Device == "nvidia"))
             args.Add("--stage2");
-        Console.WriteLine("You can close this window at any time. Packs that are finished stay finished.\n");
+        Console.WriteLine("You can close this window at any time. Finished packs stay finished, and lyrics go on where they stopped.\n");
         var rc = Runner.Run(Options.Parse([.. args]));
         Console.WriteLine(rc switch
         {
