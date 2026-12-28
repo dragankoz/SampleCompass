@@ -4,7 +4,7 @@ name: Windows installer
 on:
   workflow_dispatch:
   push:
-    paths: ["app/**", "analyzer/**", "installer/**", "scripts/fetch_*.py", "scripts/smoke_test.py", "native/essentia-helper/bin/**", ".github/workflows/windows.yml"]
+    paths: ["app/**", "analyzer/**", "installer/**", "scripts/fetch_*.py", "scripts/smoke_test.py", "scripts/memory_test.py", "native/essentia-helper/bin/**", ".github/workflows/windows.yml"]
 permissions:
   contents: read
 concurrency:
@@ -117,3 +117,40 @@ jobs:
           $c = Get-Content "$env:APPDATA\Claude\claude_desktop_config.json" -Raw | ConvertFrom-Json
           if ($c.mcpServers.'sample-library') { throw "still connected to Claude" }
           if (-not (Test-Path "$env:LIB\samples.db")) { throw "the results are gone" }
+
+  memory:
+    # A larger pack on the processor, with the memory a small PC or Windows Sandbox has left
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: powershell
+    env:
+      APP: C:\SampleCompass
+      LIB: C:\lib
+      PY: C:\SampleCompass\analyzer\.venv\Scripts\python.exe
+      SA_MEMORY: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: SampleCompass-Setup
+          path: setup
+      - name: Install and set up
+        run: |
+          Start-Process (Get-ChildItem setup\*.exe).FullName "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=$env:APP" -Wait
+          & "$env:APP\SampleCompass.exe" setup --stage2
+          if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
+      - name: Make the test pack
+        run: |
+          & $env:PY scripts\memory_test.py make $env:LIB 600
+          if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
+      - name: Analyze with 8 GB
+        run: |
+          & $env:PY scripts\memory_test.py limit 8 "$env:APP\SampleCompass.exe" run --root $env:LIB --stage2
+          if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
+      - name: Check
+        run: |
+          & $env:PY scripts\memory_test.py check $env:LIB
+          if ($LASTEXITCODE) { throw "samples were missed" }

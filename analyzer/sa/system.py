@@ -68,3 +68,36 @@ def utf8_output() -> None:
     for s in (sys.stdout, sys.stderr):
         if hasattr(s, "reconfigure"):
             s.reconfigure(encoding="utf-8", errors="replace")
+
+
+def memory_gb() -> tuple[float, float]:
+    """This process's memory now and the computer's free memory, in GB. On Windows both count committed memory, because
+    a program there gets a memory error when that runs out, even with RAM left. (0, 0) where it isn't known."""
+    try:
+        if WINDOWS:
+            import ctypes
+            from ctypes import wintypes
+
+            class Counters(ctypes.Structure):
+                _fields_ = [("cb", wintypes.DWORD), ("faults", wintypes.DWORD)] + [
+                    (n, ctypes.c_size_t) for n in ("peak_ws", "ws", "q1", "q2", "q3", "q4", "commit", "peak_commit")]
+
+            class Status(ctypes.Structure):
+                _fields_ = [("cb", wintypes.DWORD), ("load", wintypes.DWORD)] + [
+                    (n, ctypes.c_uint64) for n in ("ram", "ram_free", "commit_limit", "commit_free", "v", "v_free", "x")]
+
+            c, s = Counters(), Status()
+            c.cb, s.cb = ctypes.sizeof(c), ctypes.sizeof(s)
+            k = ctypes.WinDLL("kernel32", use_last_error=True)
+            k.GetCurrentProcess.restype = wintypes.HANDLE
+            k.K32GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD]
+            if not k.K32GetProcessMemoryInfo(k.GetCurrentProcess(), ctypes.byref(c), c.cb) or not k.GlobalMemoryStatusEx(ctypes.byref(s)):
+                return 0.0, 0.0
+            return c.commit / 1e9, s.commit_free / 1e9
+        if sys.platform == "linux":
+            used = int(Path("/proc/self/statm").read_text().split()[1]) * os.sysconf("SC_PAGE_SIZE")
+            free = next(int(x.split()[1]) * 1024 for x in Path("/proc/meminfo").read_text().splitlines() if x.startswith("MemAvailable"))
+            return used / 1e9, free / 1e9
+    except (OSError, AttributeError, StopIteration, ValueError):
+        pass
+    return 0.0, 0.0
