@@ -1,3 +1,6 @@
 native/essentia-helper/build/
 native/fpcalc/
 __pycache__/
+# Downloaded by scripts/fetch_adtof.py; no licence to republish
+analyzer/sa/ml/adtof/*
+!analyzer/sa/ml/adtof/__init__.py

@@ -40,7 +40,9 @@ Other people's parts keep their own terms:
 
 - `native/essentia-helper/bin/essentia-helper.exe` contains Essentia (AGPLv3), FFTW (GPL) and Eigen (MPL 2.0). Its source
   and exact versions are in `native/essentia-helper/`.
-- `analyzer/sa/ml/adtof/` comes from [ADTOF-pytorch](https://github.com/xavriley/ADTOF-pytorch) and `analyzer/sa/ml/mert/`
-  from [MERT-v1-95M](https://huggingface.co/m-a-p/MERT-v1-95M). They are not covered by the licence above.
+- `analyzer/sa/ml/mert/` comes from [MERT-v1-95M](https://huggingface.co/m-a-p/MERT-v1-95M) and is not covered by the
+  licence above.
+- The drum transcription code, [ADTOF-pytorch](https://github.com/xavriley/ADTOF-pytorch), has no licence, so it is not
+  included. `python scripts/fetch_adtof.py` downloads it from its author; stage 2 needs it.
 - The models are downloaded separately and are not part of this repository. Essentia's models and the ADTOF weights are
   CC BY-NC-SA 4.0: non-commercial use only.

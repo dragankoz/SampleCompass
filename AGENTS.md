@@ -13,6 +13,9 @@ owner's existing installation, which stays in use until this one replaces it.
 - `analyzer/sa/ess.py` is the only place that touches Essentia: the Python package on Linux and macOS, the helper
   program on Windows. `SA_ESSENTIA=helper|package` forces one, `SA_ESSENTIA_HELPER` picks another helper build.
 - `analyzer/sa/system.py` holds the other platform differences: default root, `\\?\` long paths, `fpcalc`, UTF-8 output.
+- ADTOF's code is not in the repository (no licence). Stage 2 needs `python scripts/fetch_adtof.py` once per clone; it
+  puts the reviewed, checksummed version in `analyzer/sa/ml/adtof/` and the weights in `analyzer/models/adtof/`, both
+  ignored by git. Never commit those files.
 - The search filters from SampleIndex PR #1 (decay, brightness, tuning) are included.
 
 ## Essentia helper

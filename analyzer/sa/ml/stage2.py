@@ -603,6 +603,11 @@ def main(argv: list[str] | None = None) -> int:
         if a.start not in names:
             ap.error(f"--from: no pack folder named {a.start!r}")
         packs = packs[names.index(a.start):]
+    from .transcribe import ADTOF_WEIGHTS  # late: it loads torch
+
+    if not ADTOF_WEIGHTS.exists() or not (Path(__file__).parent / "adtof" / "model.py").exists():
+        print("the drum transcription model is missing: run scripts/fetch_adtof.py first", file=sys.stderr)
+        return 1
     s2 = Stage2(root)
     failed = 0
     t0 = time.time()

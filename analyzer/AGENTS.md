@@ -97,7 +97,7 @@ writes, so a new analysis field only becomes searchable once `Indexer.cs` maps i
 | `sa/ml/clap.py` | CLAP audio embeddings + zero-shot category/tags/mood |
 | `sa/ml/stage2.py` | Stage 2 driver (EffNet, MERT, Whisper, Basic Pitch, ADTOF) |
 | `sa/ml/effnet.py`, `mert_embed.py`, `whisper.py`, `transcribe.py` | Stage-2 model wrappers |
-| `sa/ml/adtof/`, `sa/ml/mert/` | Vendored third-party model code (ADTOF port, MERT `trust_remote_code` files) — reviewed, loaded locally |
+| `sa/ml/adtof/`, `sa/ml/mert/` | Third-party model code, reviewed and loaded locally: ADTOF port (downloaded by `../scripts/fetch_adtof.py`), MERT `trust_remote_code` files (vendored) |
 | `scripts/` | One-off checks and benchmarks (below); `export_clap_text.py` is the only one the other repo depends on |
 
 | Script | Use |

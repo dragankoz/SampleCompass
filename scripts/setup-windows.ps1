@@ -26,5 +26,7 @@ try {
     if ($LASTEXITCODE) { throw "uv sync failed" }
     & .\.venv\Scripts\python.exe -c "import torch; from sa import ess; import numpy as np; print('Essentia helper:', ess.onset_rate(np.zeros(44100, np.float32))[1], '| CUDA:', torch.cuda.is_available())"
     if ($LASTEXITCODE) { throw "the environment does not work" }
+    & .\.venv\Scripts\python.exe ..\scripts\fetch_adtof.py   # drum transcription, for stage 2
+    if ($LASTEXITCODE) { throw "could not download ADTOF" }
 } finally { Pop-Location }
 "Ready: SampleCompass.exe run --backend windows"
