@@ -116,6 +116,8 @@ def v(rec: dict, sec: str, key: str):
 
 
 def out_of_memory(e: BaseException) -> bool:
+    if e.__cause__ is not None and out_of_memory(e.__cause__):  # a ModelLoadError hides the reason
+        return True
     return isinstance(e, MemoryError) or bool(re.search(
         r"unable to allocate|not enough memory|out of memory|bad.?alloc|failed to allocate|paging file", str(e), re.IGNORECASE))
 
