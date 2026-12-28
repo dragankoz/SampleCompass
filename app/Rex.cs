@@ -102,7 +102,7 @@ internal static unsafe class RexLib
         catch { NativeLibrary.Free(lib); throw; }
         _lib = lib;
         Location = dllPath;
-        Version = System.Diagnostics.FileVersionInfo.GetVersionInfo(dllPath).FileVersion ?? "";
+        Version = System.Diagnostics.FileVersionInfo.GetVersionInfo(dllPath).FileVersion?.Replace(" build PROPBUILDNUMBER", "") ?? "";
     }
 
     static void Bind(nint lib)

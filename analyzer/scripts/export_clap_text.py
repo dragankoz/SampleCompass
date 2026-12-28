@@ -16,7 +16,7 @@ os.environ.setdefault("HF_HUB_OFFLINE", "1")
 
 import numpy as np
 import torch
-from huggingface_hub import hf_hub_download, model_info
+from huggingface_hub import hf_hub_download
 from transformers import ClapModel, ClapProcessor
 
 MODEL_ID = "laion/larger_clap_music_and_speech"
@@ -68,15 +68,12 @@ def main(out: Path) -> None:
         cos = float(np.dot(ref, got))
         worst = min(worst, cos)
         rows.append({"text": c, "ids": ids["input_ids"][0].tolist(), "embedding": [round(float(x), 6) for x in got]})
-    (out / "tokenizer_cases.json").write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
-    try:
-        rev = model_info(MODEL_ID).sha
-    except Exception:
-        rev = "unknown (offline)"
+    (out / "tokenizer_cases.json").write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8", newline="\n")
+    rev = Path(hf_hub_download(MODEL_ID, "config.json")).parent.name  # the cached snapshot's folder is its revision
     info = {"model": MODEL_ID, "revision": rev, "max_length": tok.model_max_length, "bos": tok.bos_token_id,
             "eos": tok.eos_token_id, "pad": tok.pad_token_id, "unk": tok.unk_token_id,
             "add_prefix_space": getattr(tok, "add_prefix_space", None), "onnx_vs_torch_min_cosine": worst}
-    (out / "info.json").write_text(json.dumps(info, indent=1), encoding="utf-8")
+    (out / "info.json").write_text(json.dumps(info, indent=1), encoding="utf-8", newline="\n")
     print(json.dumps(info, indent=1))
     for f in sorted(out.iterdir()):
         print(f"{f.stat().st_size/1e6:9.1f} MB  {f.name}")
