@@ -9,9 +9,10 @@ import sys
 import time
 from pathlib import Path
 
-DEFAULT_ROOT = "/mnt/j/Wav"
+from .system import DEFAULT_ROOT, fpcalc, long_path, utf8_output, venv_python
+
 # Stage 2 needs its own environment (its torch/transformers/basic-pitch pins conflict with stage 1's).
-STAGE2_PYTHON = Path(__file__).resolve().parents[1] / ".venv-s2" / "bin" / "python"
+STAGE2_PYTHON = venv_python(Path(__file__).resolve().parents[1] / ".venv-s2")
 
 
 def run_stage2(root: Path, packs: list[str] | None, redo: bool = False) -> int:
@@ -31,6 +32,7 @@ def run_stage2(root: Path, packs: list[str] | None, redo: bool = False) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    utf8_output()
     ap = argparse.ArgumentParser(prog="sa", description="Sample library analyzer")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
@@ -55,12 +57,12 @@ def main(argv: list[str] | None = None) -> int:
     f.add_argument("--root", default=DEFAULT_ROOT)
 
     a = ap.parse_args(argv)
-    root = Path(a.root)
+    root = long_path(a.root)
 
     if a.cmd == "file":
         from .worker import analyze_file
 
-        path = Path(a.path).resolve()
+        path = long_path(a.path).resolve()
         rec = analyze_file(str(path), str(path.relative_to(root)).replace("/", "\\"))
         rec.pop("_clap_clip", None)
         print(json.dumps(rec, indent=1, ensure_ascii=False, default=str))
@@ -68,12 +70,14 @@ def main(argv: list[str] | None = None) -> int:
 
     from .pack import ANALYSIS_DIR, NEW_META, PackRunner, log
 
+    if not fpcalc():
+        print("fpcalc (Chromaprint) not found: install it, or set SA_FPCALC to its path", file=sys.stderr)
+        return 1
     runner = PackRunner(root, workers=a.workers)
     try:
         if a.cmd == "pack":
             folder = Path(a.folder)
-            if not folder.is_absolute():
-                folder = root / folder
+            folder = long_path(folder) if folder.is_absolute() else root / folder
             runner.run(folder, delete_old_meta=not a.keep_old_meta)
             runner.close()
             if a.stage2:

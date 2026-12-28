@@ -15,6 +15,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .. import ess
+
 MODEL_DIR = Path(__file__).resolve().parents[2] / "models" / "essentia"
 SR = 16000
 FRAME, HOP, BANDS = 512, 256, 96
@@ -30,16 +32,11 @@ HEADS = {
 
 def mel_patches(audio16: np.ndarray, loop: bool) -> np.ndarray:
     """(n_patches, 128, 96) float32. Audio shorter than one patch is tiled (loops) or zero-padded."""
-    import essentia.standard as es
-
     need = int(MIN_S * SR) + FRAME
     if len(audio16) < need:
         reps = int(np.ceil(need / max(len(audio16), 1)))
         audio16 = np.tile(audio16, reps)[:need] if loop else np.pad(audio16, (0, need - len(audio16)))
-    mel = es.TensorflowInputMusiCNN()
-    frames = [mel(fr) for fr in es.FrameGenerator(audio16.astype(np.float32), frameSize=FRAME, hopSize=HOP,
-                                                  startFromZero=True, lastFrameToEndOfFile=True)]
-    m = np.asarray(frames, dtype=np.float32)
+    m = ess.musicnn_mel(audio16.astype(np.float32))
     if len(m) < PATCH:
         m = np.pad(m, ((0, PATCH - len(m)), (0, 0)))
     starts = range(0, len(m) - PATCH + 1, PATCH_HOP)
@@ -63,7 +60,7 @@ class EffNet:
                 if device == "cuda" else ["CPUExecutionProvider"])
         so = ort.SessionOptions()
         so.log_severity_level = 3
-        meta = json.loads((MODEL_DIR / f"{EFFNET}.json").read_text())
+        meta = json.loads((MODEL_DIR / f"{EFFNET}.json").read_text(encoding="utf-8"))
         self.sess = ort.InferenceSession(str(MODEL_DIR / f"{EFFNET}.onnx"), so, providers=prov)
         self.provider = self.sess.get_providers()[0]
         self.inp = self.sess.get_inputs()[0].name
@@ -74,7 +71,7 @@ class EffNet:
         self.emb_out, self.pred_out = by_dim[1280], by_dim[len(self.genres)]
         self.heads = {}
         for key, name in HEADS.items():
-            hm = json.loads((MODEL_DIR / f"{name}.json").read_text())
+            hm = json.loads((MODEL_DIR / f"{name}.json").read_text(encoding="utf-8"))
             hs = ort.InferenceSession(str(MODEL_DIR / f"{name}.onnx"), so, providers=["CPUExecutionProvider"])
             n = len(hm["classes"])
             outs = hs.get_outputs()

@@ -16,7 +16,7 @@ internal sealed partial class Store(string dbPath, string root, string modelsDir
 
     public SqliteConnection Open()
     {
-        if (!File.Exists(dbPath)) throw new McpException($"index not found: {dbPath} (build it with SampleIndex index)");
+        if (!File.Exists(dbPath)) throw new McpException($"index not found: {dbPath} (build it with SampleCompass index)");
         var db = new SqliteConnection(new SqliteConnectionStringBuilder
             { DataSource = dbPath, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
         db.Open();

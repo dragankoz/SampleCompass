@@ -1,5 +1,7 @@
 # SampleIndex
 
+> Now the `app/` folder of SampleCompass. What changed is in `../AGENTS.md`; paths below describe the original setup.
+
 The Windows half of a two-repo system that makes a ~137k-file sample library (`J:\Wav`) searchable from Claude.
 This repo (C# / .NET 11, Windows) decodes RX2 files, drives the analysis runs, builds the SQLite index
 `J:\Wav\samples.db`, and serves it to Claude as the **sample-library** MCP server. The analysis itself is the

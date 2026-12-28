@@ -20,6 +20,7 @@ from .fields import Candidate, F, decide
 from .midi import MIDI_EXT, link_midi
 from .music import camelot, keys_related
 from .names import FAMILY
+from .system import MAX_WORKERS
 from .worker import GENERIC, analyze_file, sample_id
 
 AUDIO_EXT = {".wav", ".wave", ".aif", ".aiff", ".aifc", ".rx2", ".mp3"}
@@ -250,7 +251,7 @@ class PackRunner:
     def __init__(self, library_root: Path, workers: int = 16, device: str = "cuda"):
         self.root = library_root
         self.analysis = library_root / ANALYSIS_DIR
-        self.workers = workers
+        self.workers = min(workers, MAX_WORKERS)
         self.device = device
         self._clap = None
         self._pool = None

@@ -840,7 +840,7 @@ name = "sample-analyzer"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "essentia" },
+    { name = "essentia", marker = "sys_platform != 'win32'" },
     { name = "huggingface-hub" },
     { name = "mido" },
     { name = "numpy" },
@@ -855,7 +855,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "essentia" },
+    { name = "essentia", marker = "sys_platform != 'win32'" },
     { name = "huggingface-hub" },
     { name = "mido" },
     { name = "numpy" },

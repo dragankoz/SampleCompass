@@ -13,6 +13,7 @@ import pyloudnorm
 import soxr
 from scipy import ndimage, signal
 
+from . import ess
 from .fields import F
 from .music import NOTE_NAMES, hz_to_note, norm_pitch_class
 
@@ -207,10 +208,8 @@ def envelope(m: np.ndarray, sr: int, m44: np.ndarray) -> tuple[dict, dict]:
 
     # Onsets (Essentia OnsetRate expects 44.1 kHz)
     try:
-        import essentia.standard as es
-
         if m44.size >= 4096:
-            onsets, rate = es.OnsetRate()(m44)
+            onsets, rate = ess.onset_rate(m44)
             onsets = np.asarray(onsets, dtype=np.float64)
         else:
             onsets, rate = np.array([0.0]), 0.0
@@ -315,12 +314,10 @@ def audio_type_guess(dur: float, internal: dict, bpm_fit: dict | None) -> tuple[
 # ---------------------------------------------------------------- rhythm
 
 def tempo_estimate(m44: np.ndarray) -> dict | None:
-    import essentia.standard as es
-
     if m44.size < ESS_SR * 1.5:
         return None
     y = m44[: ESS_SR * 60]
-    bpm, ticks, conf, estimates, _ = es.RhythmExtractor2013(method="multifeature")(y)
+    bpm, ticks, conf = ess.rhythm(y)
     return {"bpm": float(bpm), "confidence": float(min(1.0, conf / 5.32)), "beats": [round(float(b), 4) for b in ticks[:128]]}
 
 
@@ -418,11 +415,9 @@ def groove(onsets: np.ndarray, strengths: np.ndarray, bpm: float, dur: float) ->
 # ---------------------------------------------------------------- pitch / key
 
 def key_edma(harm44: np.ndarray, tonal_ratio: float) -> dict:
-    import essentia.standard as es
-
     if harm44.size < ESS_SR:
         return {}
-    k, scale, strength = es.KeyExtractor(profileType="edma", sampleRate=ESS_SR)(harm44)
+    k, scale, strength = ess.key_edma(harm44)
     pc = norm_pitch_class(k)
     conf = float(strength) * (0.6 + 0.4 * min(1.0, tonal_ratio / 0.6))
     return {"value": f"{pc} {scale}", "confidence": conf, "strength": float(strength)}
@@ -430,11 +425,9 @@ def key_edma(harm44: np.ndarray, tonal_ratio: float) -> dict:
 
 def pitch_pyin(m44: np.ndarray, internal: dict) -> dict | None:
     """Root note for tonal one-shots: probabilistic YIN over the sustained part."""
-    import essentia.standard as es
-
     if m44.size < 4096:
         return None
-    pitch, prob = es.PitchYinProbabilistic(frameSize=2048, hopSize=256, sampleRate=ESS_SR, outputUnvoiced="zero")(m44)
+    pitch, prob = ess.pitch_yin_probabilistic(m44)
     pitch, prob = np.asarray(pitch), np.asarray(prob)
     hop_s = 256 / ESS_SR
     start = int(0.03 / hop_s)
@@ -462,17 +455,12 @@ def pitch_pyin(m44: np.ndarray, internal: dict) -> dict | None:
 
 def pitch_yinfft(m44: np.ndarray, internal: dict) -> dict | None:
     """Second pitch estimator: YIN in the frequency domain, framewise, over the sustained part."""
-    import essentia.standard as es
-
     if m44.size < 4096:
         return None
     hop = 1024
-    yin, win, spec = es.PitchYinFFT(frameSize=4096, sampleRate=ESS_SR), es.Windowing(type="hann"), es.Spectrum()
-    res = [yin(spec(win(fr))) for fr in es.FrameGenerator(m44, frameSize=4096, hopSize=hop, startFromZero=True)]
-    if not res:
+    hz, cf = ess.pitch_yin_fft(m44)
+    if not hz.size:
         return None
-    hz = np.array([r[0] for r in res])
-    cf = np.array([r[1] for r in res])
     env_db, ehop = internal.get("env_db"), internal.get("hop_s")
     start, stop = 0, hz.size
     if env_db is not None:

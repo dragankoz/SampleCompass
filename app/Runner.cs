@@ -3,34 +3,39 @@ using System.Diagnostics;
 namespace SampleIndex;
 
 /// <summary>
-/// The 'run' command: decode RX2, run stage 1 in WSL (output streams to this console), optionally stage 2
-/// (its own Python environment, .venv-s2), then rebuild the index.
+/// The 'run' command: decode RX2, run stage 1 (output streams to this console), optionally stage 2 (its own Python
+/// environment, .venv-s2), then rebuild the index. The analyzer runs in WSL or, for stage 1, directly on Windows.
 /// </summary>
 internal static class Runner
 {
     public static int Run(Options o)
     {
+        bool windows = o.Backend == "windows";
+        // Checked before any work, so a long run doesn't stop halfway.
+        if (windows && o.Stage2) throw new ArgumentException("stage 2 does not run on Windows yet: use --backend wsl");
+        var native = windows ? WindowsAnalyzer(o.Analyzer) : "";
+
         if (Library.EnumerateFiles(o.Root, o.Packs, [".rx2"]).Any())
         {
             Console.WriteLine("== RX2 decoding");
             RexCommand.Run(o);
         }
 
-        var home = Capture(o.Distro, "sh", "-c", "echo $HOME").Trim();
-        if (home.Length == 0) throw new InvalidOperationException($"could not start WSL distribution '{o.Distro}'");
-        var analyzer = o.Analyzer.StartsWith('~') ? home + o.Analyzer[1..] : o.Analyzer;
-        var root = Library.ToWsl(o.Root);
+        var analyzer = windows ? native : WslAnalyzer(o);
+        var root = windows ? o.Root : Library.ToWsl(o.Root);
         int failures = 0;
 
-        Console.WriteLine("== analysis, stage 1 (WSL)");
+        Console.WriteLine($"== analysis, stage 1 ({(windows ? "Windows" : "WSL")})");
         var stage1 = new List<List<string>>();
         if (o.Packs.Count > 0)
             foreach (var p in o.Packs)
-                stage1.Add(["pack", $"{root}/{p}", "--root", root, "--workers", o.Workers.ToString()]);
+                stage1.Add(["pack", windows ? Path.Combine(root, p) : $"{root}/{p}", "--root", root, "--workers", o.Workers.ToString()]);
         else
             stage1.Add(["library", "--root", root, "--workers", o.Workers.ToString(), .. o.Redo ? new[] { "--redo" } : []]);
         foreach (var c in stage1)
-            failures += Wsl(o.Distro, analyzer, [analyzer + "/.venv/bin/sa", .. c]);
+            failures += windows
+                ? Start(WindowsPython(analyzer), analyzer, ["-m", "sa.cli", .. c])
+                : Wsl(o.Distro, analyzer, [analyzer + "/.venv/bin/sa", .. c]);
 
         if (o.Stage2)
         {
@@ -46,12 +51,38 @@ internal static class Runner
         return failures > 0 ? 2 : rc;
     }
 
-    static int Wsl(string distro, string cwd, List<string> cmd)
+    static readonly string[] Env = ["PYTHONUNBUFFERED=1", "HF_HUB_DISABLE_TELEMETRY=1", "TF_CPP_MIN_LOG_LEVEL=3"];
+
+    static string WindowsPython(string analyzer) => Path.Combine(analyzer, ".venv", "Scripts", "python.exe");
+
+    /// <summary>The analyzer folder on Windows: --analyzer, or the one in the repository above this program.</summary>
+    static string WindowsAnalyzer(string? given)
     {
-        var psi = new ProcessStartInfo("wsl.exe") { UseShellExecute = false };
-        foreach (var a in new[] { "-d", distro, "--cd", cwd, "-e", "env", "PYTHONUNBUFFERED=1", "HF_HUB_DISABLE_TELEMETRY=1", "TF_CPP_MIN_LOG_LEVEL=3" })
-            psi.ArgumentList.Add(a);
+        var dir = given is null ? null : Path.GetFullPath(given);
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); dir is null && d is not null; d = d.Parent)
+            if (File.Exists(Path.Combine(d.FullName, "analyzer", "sa", "cli.py"))) dir = Path.Combine(d.FullName, "analyzer");
+        if (dir is null) throw new DirectoryNotFoundException("analyzer folder not found: pass it with --analyzer");
+        if (!File.Exists(WindowsPython(dir)))
+            throw new FileNotFoundException($"no Python environment in {dir}: run scripts\\setup-windows.ps1 first");
+        return dir;
+    }
+
+    static string WslAnalyzer(Options o)
+    {
+        var home = Capture(o.Distro, "sh", "-c", "echo $HOME").Trim();
+        if (home.Length == 0) throw new InvalidOperationException($"could not start WSL distribution '{o.Distro}'");
+        var path = o.Analyzer ?? "~/sample-analyzer";
+        return path.StartsWith('~') ? home + path[1..] : path;
+    }
+
+    static int Wsl(string distro, string cwd, List<string> cmd) =>
+        Start("wsl.exe", null, ["-d", distro, "--cd", cwd, "-e", "env", .. Env, .. cmd]);
+
+    static int Start(string exe, string? cwd, List<string> cmd)
+    {
+        var psi = new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = cwd ?? "" };
         foreach (var a in cmd) psi.ArgumentList.Add(a);
+        foreach (var e in Env) psi.Environment[e.Split('=')[0]] = e.Split('=')[1];
         using var p = Process.Start(psi)!;
         p.WaitForExit();
         if (p.ExitCode == 0) return 0;

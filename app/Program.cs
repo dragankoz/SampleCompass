@@ -6,21 +6,23 @@ namespace SampleIndex;
 internal static class Program
 {
     const string Usage = """
-        SampleIndex - sample library tools
+        SampleCompass - sample library tools
 
         Usage:
-          SampleIndex rex   [--root J:\Wav] [--pack NAME]... [--force]
+          SampleCompass rex   [--root J:\Wav] [--pack NAME]... [--force]
               Decode RX2 files with the REX library into <root>\_analysis\rex\ (needed before analysis).
-          SampleIndex run   [--root J:\Wav] [--pack NAME]... [--stage2] [--redo] [--workers N]
-              Decode RX2, run the WSL analyzer on every pack (or the named ones), then build the index.
-          SampleIndex index [--root J:\Wav] [--db PATH]
+          SampleCompass run   [--root J:\Wav] [--pack NAME]... [--stage2] [--redo] [--workers N]
+              Decode RX2, run the analyzer on every pack (or the named ones), then build the index.
+          SampleCompass index [--root J:\Wav] [--db PATH]
               Build the SQLite index (default <root>\samples.db) from every pack's metadata.json.
-          SampleIndex serve [--root J:\Wav] [--db PATH] [--selftest]
+          SampleCompass serve [--root J:\Wav] [--db PATH] [--selftest]
               MCP server (stdio) for searching the index. --selftest checks the CLAP text model and exits.
 
         Options:
+          --backend NAME    where the analyzer runs: wsl (default) or windows (stage 1 only so far)
           --distro NAME     WSL distribution (default Ubuntu-26.04)
-          --analyzer PATH   analyzer folder inside WSL (default ~/sample-analyzer)
+          --analyzer PATH   analyzer folder (default: ~/sample-analyzer in WSL; for windows, the analyzer folder
+                            of the repository this program was built in)
           --rex-dll PATH    REX Shared Library (default: Propellerhead common files)
         """;
 
@@ -64,7 +66,8 @@ internal sealed class Options
     public bool Force, Stage2, Redo, SelfTest;
     public int Workers = 16;
     public string Distro = "Ubuntu-26.04";
-    public string Analyzer = "~/sample-analyzer";
+    public string Backend = "wsl";
+    public string? Analyzer;
     public string RexDll = RexLib.DefaultDll;
 
     public string DbPath => Db ?? Path.Combine(Root, "samples.db");
@@ -85,6 +88,10 @@ internal sealed class Options
                 case "--redo": o.Redo = true; break;
                 case "--selftest": o.SelfTest = true; break;
                 case "--workers": o.Workers = int.Parse(Next()); break;
+                case "--backend":
+                    o.Backend = Next().ToLowerInvariant();
+                    if (o.Backend is not ("wsl" or "windows")) throw new ArgumentException("--backend must be wsl or windows");
+                    break;
                 case "--distro": o.Distro = Next(); break;
                 case "--analyzer": o.Analyzer = Next(); break;
                 case "--rex-dll": o.RexDll = Next(); break;

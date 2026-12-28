@@ -8,6 +8,8 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- The REX Shared Library is 64-bit only. -->
     <PlatformTarget>x64</PlatformTarget>
+    <AssemblyName>SampleCompass</AssemblyName>
+    <RootNamespace>SampleIndex</RootNamespace>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <InvariantGlobalization>true</InvariantGlobalization>
     <SelfContained>false</SelfContained>

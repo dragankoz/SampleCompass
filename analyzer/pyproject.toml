@@ -9,7 +9,7 @@ dependencies = [
     "soundfile",
     "soxr",
     "pyloudnorm",
-    "essentia",
+    "essentia; sys_platform != 'win32'",  # Windows uses native/essentia-helper instead (sa/ess.py)
     "torch",
     "transformers",
     "huggingface_hub",

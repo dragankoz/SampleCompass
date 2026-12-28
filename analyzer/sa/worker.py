@@ -21,6 +21,7 @@ from .chunks import parse_chunks
 from .fields import Candidate, F, decide
 from .music import hz_to_midi, keys_related, midi_to_name, norm_pitch_class, pc_index
 from .names import FAMILY, parse_names
+from .system import fpcalc, plain_path
 
 FX_ONESHOT = {"riser", "downlifter", "impact", "sweep"}
 CLAP_SR = 48000
@@ -65,7 +66,8 @@ def key_same(a: str, b: str) -> bool:
 
 def run_fpcalc(path: Path) -> dict:
     try:
-        r = subprocess.run(["fpcalc", "-json", "-length", "120", str(path)], capture_output=True, text=True, timeout=60)
+        r = subprocess.run([fpcalc() or "fpcalc", "-json", "-length", "120", plain_path(path)], capture_output=True,
+                           encoding="utf-8", errors="replace", timeout=60)
         if r.returncode == 0 and r.stdout.strip():
             j = json.loads(r.stdout)
             return {"fingerprint": j.get("fingerprint"), "duration": j.get("duration")}

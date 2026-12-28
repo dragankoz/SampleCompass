@@ -1,0 +1,31 @@
+# SampleCompass
+
+One repository for the sample library tools. Read the part you work on: `app/AGENTS.md` (C#: commands, index, MCP
+server) and `analyzer/AGENTS.md` (Python: the analysis). They were written when these were two repositories
+(SampleIndex and sample-analyzer), so paths such as `E:\Dev\SampleIndex` and `~/sample-analyzer` in them mean the
+owner's existing installation, which stays in use until this one replaces it.
+
+## What changed from the two repositories
+
+- The program is `SampleCompass.exe`. The C# namespace is still `SampleIndex`; the MCP server is still `sample-library`.
+- `run --backend wsl` (default) works as before. `run --backend windows` starts `analyzer\.venv\Scripts\python.exe -m sa.cli`
+  in this repository (found by walking up from the exe, or `--analyzer PATH`); stage 1 only.
+- `analyzer/sa/ess.py` is the only place that touches Essentia: the Python package on Linux and macOS, the helper
+  program on Windows. `SA_ESSENTIA=helper|package` forces one, `SA_ESSENTIA_HELPER` picks another helper build.
+- `analyzer/sa/system.py` holds the other platform differences: default root, `\\?\` long paths, `fpcalc`, UTF-8 output.
+- The search filters from SampleIndex PR #1 (decay, brightness, tuning) are included.
+
+## Essentia helper
+
+`native/essentia-helper/build-windows.sh` cross-compiles `bin/essentia-helper.exe` on Ubuntu; the built exe is committed
+so that setup needs no compiler. The pipe protocol is described at the top of `helper.cpp`; if it changes, bump
+`PROTOCOL` in both `helper.cpp` and `ess.py`. Rebuild and commit the exe with any change to the source.
+
+Small differences between runs are normal, with or without the helper: Essentia's beat tracker adds `rand()` noise
+whose state depends on the files analyzed before, and PitchYinProbabilistic is not fully repeatable.
+
+## Rules
+
+- Write nothing inside pack folders except `metadata.json`; everything else goes in `<root>\_analysis\`.
+- `metadata.json` (schema `sample-analyzer/1`) and the embedding files are the contract between `analyzer/` and `app/`.
+- Don't commit model weights, databases or logs.
