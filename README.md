@@ -31,8 +31,16 @@ bin\publish\SampleCompass.exe run --backend windows --pack "Some Pack"
 
 `models\clap-text\clap_text.onnx` (501 MB) is not in git; see `app/AGENTS.md`. Details for developers: [AGENTS.md](AGENTS.md).
 
-## Third-party parts
+## Licence
 
-Essentia (AGPLv3; its models CC BY-NC-SA 4.0), FFTW (GPL), ADTOF (weights CC BY-NC-SA 4.0) and MERT's model code are
-used or included. The built helper contains Essentia and FFTW; its source and exact versions are in
-`native/essentia-helper/`.
+SampleCompass is free software under the GNU Affero General Public License, version 3 ([LICENSE](LICENSE)). That is
+[Essentia](https://github.com/MTG/essentia)'s licence, and the Windows helper is built from Essentia.
+
+Other people's parts keep their own terms:
+
+- `native/essentia-helper/bin/essentia-helper.exe` contains Essentia (AGPLv3), FFTW (GPL) and Eigen (MPL 2.0). Its source
+  and exact versions are in `native/essentia-helper/`.
+- `analyzer/sa/ml/adtof/` comes from [ADTOF-pytorch](https://github.com/xavriley/ADTOF-pytorch) and `analyzer/sa/ml/mert/`
+  from [MERT-v1-95M](https://huggingface.co/m-a-p/MERT-v1-95M). They are not covered by the licence above.
+- The models are downloaded separately and are not part of this repository. Essentia's models and the ADTOF weights are
+  CC BY-NC-SA 4.0: non-commercial use only.
