@@ -24,8 +24,8 @@ networkx==3.7
 numpy==2.5.5
 packaging==26.4
 pycparser==3.12
-pydantic==2.14.4
 pydantic-core==2.50.5
+pydantic==2.14.4
 pygments==2.21.0
 pyloudnorm==0.2.0
 pyyaml==6.0.4
@@ -35,6 +35,7 @@ safetensors==0.8.0
 scipy==1.18.1
 setuptools==84.2.1
 shellingham==1.5.4
+six==1.17.0
 soundfile==0.14.0
 soxr==1.2.0
 sympy==1.14.0

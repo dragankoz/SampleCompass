@@ -27,6 +27,5 @@ protobuf==7.37.0
 requests==2.34.2
 resampy==0.4.3
 scikit-learn==1.10.0
-six==1.17.0
 threadpoolctl==3.8.0
 urllib3==2.8.0
