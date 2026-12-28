@@ -124,8 +124,14 @@ Everything above works without these.
 | - ADTOF | Drum MIDI and drum patterns | |
 
 **REX library:** at each run, SampleCompass says whether RX2 files can be read. It doesn't include the library, but it finds
-the copy that some music programs install. Ableton Live 12 and Native Instruments Kontakt 7 have a 64-bit one. If yours is
-somewhere else, add `--rex-dll PATH`. Got the library after a pack was analyzed? The next `run` names the packs to run again.
+the copy that some music programs install:
+
+- **Ableton Live comes with it** in the [Standard and Suite editions](https://www.ableton.com/live/compare-editions/), not in
+  Intro. Tested with Live 12 Suite on Windows. The [free 30-day trial](https://www.ableton.com/trial/) is the Suite edition,
+  so it should work too, but that hasn't been tried.
+- **Native Instruments Kontakt 7** comes with it too. Tested on Windows.
+
+If yours is somewhere else, add `--rex-dll PATH`. Got the library after a pack was analyzed? The next `run` names the packs to run again.
 
 **CLAP text model:** after a first `run`, from the repository folder. Then publish again, so the model is copied next to the program.
 
