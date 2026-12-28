@@ -164,9 +164,15 @@ jobs:
             & $env:PY scripts\memory_test.py check $env:LIB
             if ($LASTEXITCODE) { throw "samples were missed" }
           }
-      - name: Far too little memory must be reported, not hidden
+      - name: Far too little memory must be reported, and a later run must finish the work
         run: |
           & $env:PY scripts\memory_test.py forget $env:LIB new
           & $env:PY scripts\memory_test.py limit 3 "$env:APP\SampleCompass.exe" run --root $env:LIB --stage2
-          if ($LASTEXITCODE -ne 3) { throw "exit code $LASTEXITCODE, expected 3" }
-          exit 0
+          # 3: noted as missed. 2: Python itself crashed, which some libraries do when memory runs out.
+          if ($LASTEXITCODE -notin 2, 3) { throw "exit code $LASTEXITCODE, expected 2 or 3" }
+          & $env:PY scripts\memory_test.py check $env:LIB
+          if (-not $LASTEXITCODE) { throw "nothing was missed, so this tested nothing" }
+          & $env:PY scripts\memory_test.py limit 8 "$env:APP\SampleCompass.exe" run --root $env:LIB --stage2
+          if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
+          & $env:PY scripts\memory_test.py check $env:LIB
+          if ($LASTEXITCODE) { throw "samples were missed" }

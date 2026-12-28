@@ -299,22 +299,31 @@ class Stage2:
         self._log_memory("before unloading", always=True)
         self.unload()  # Whisper gets the whole card; the other models reload in ~5 s for the next pack
         self._log_memory("before Whisper", always=True)
-        self._whisper_flush(counts, failures)
+
+        def save() -> None:
+            data["review_queue"] = [{"id": r["id"], "path": r["path"], **item} for r in data["samples"] for item in r.get("review", [])]
+            # Recount: the speech probe may have changed categories, types, tempos and keys.
+            data["summary"] = summarize(data["samples"])
+            data["summary"]["stage2"] = self._summary(everything, counts, failures)
+            data["stages_completed"] = sorted(set(data.get("stages_completed", [1])) | {2})
+            data.setdefault("models", {}).update(MODELS)
+            data["stage2"] = {"version": STAGE2_VERSION, "finished": dt.datetime.now().isoformat(timespec="seconds")}
+            write_json_atomic(meta_path, data)
+
+        self._write_emb(pack_dir.name, "effnet", everything, emb_eff)
+        self._write_emb(pack_dir.name, "mert", everything, emb_mert)
+        if self._wq:
+            # Whisper can take hours on a processor. Save first, with its samples noted as missing: if the window is closed
+            # or Python crashes for lack of memory, the next run does only what Whisper hadn't done yet.
+            for r, *_ in self._wq:
+                r["stage2_missing"] = sorted({*r.get("stage2_missing", []), "whisper"})
+            save()
+        self._whisper_flush(counts, failures, save)
         self._log_memory("after Whisper", always=True)
         self._stop_if_model_failed()
         self.unload()
-
-        review = [{"id": r["id"], "path": r["path"], **item} for r in data["samples"] for item in r.get("review", [])]
-        data["review_queue"] = review
-        # Recount: the speech probe may have changed categories, types, tempos and keys.
-        data["summary"] = summarize(data["samples"])
-        data["summary"]["stage2"] = self._summary(everything, counts, failures)
-        data["stages_completed"] = sorted(set(data.get("stages_completed", [1])) | {2})
-        data.setdefault("models", {}).update(MODELS)
-        data["stage2"] = {"version": STAGE2_VERSION, "finished": dt.datetime.now().isoformat(timespec="seconds")}
-        write_json_atomic(meta_path, data)
-        self._write_emb(pack_dir.name, "effnet", everything, emb_eff)
-        self._write_emb(pack_dir.name, "mert", everything, emb_mert)
+        save()
+        review = data["review_queue"]
         log(f"{pack_dir.name}: stage 2 done, {len(review)} review items, {time.time() - t0:.0f}s "
             f"({', '.join(f'{k} {n}' for k, n in counts.items())}"
             f"{'; failures ' + str(dict(failures)) if sum(failures.values()) else ''})"
@@ -414,7 +423,7 @@ class Stage2:
                   and not self._drum_pack):
                 self._wq.append((r, clip_s, False, True))  # speech probe
 
-    def _whisper_flush(self, counts, failures):
+    def _whisper_flush(self, counts, failures, save):
         todo = sorted(self._wq, key=lambda x: x[1])
         self._wq = []
         counts["speech_probe"] += sum(1 for x in todo if x[3])
@@ -431,7 +440,7 @@ class Stage2:
                 self._load_error = None
             return
         size = WHISPER_BATCH if self.device == "cuda" else WHISPER_BATCH_CPU
-        last = t0
+        last = saved = t0
         i = 0
         while i < len(todo):
             batch = todo[i:i + size]
@@ -448,6 +457,10 @@ class Stage2:
                 log(f"  not enough memory for Whisper; going on with {size} at a time")
                 continue
             i += len(batch)
+            for r, *_ in batch:
+                left = [m for m in r.pop("stage2_missing", []) if m != "whisper"]
+                if left:
+                    r["stage2_missing"] = left
             if problem is not None:
                 failures["whisper"] += len(batch)
                 missed("whisper", [x[0] for x in batch], problem)
@@ -485,6 +498,9 @@ class Stage2:
                     r.setdefault("review", []).append({
                         "field": "category", "stage2": True,
                         "reason": f"category: decided {v(r, 'metadata', 'category')!r} but whisper hears words: {t['text'][:80]!r}"})
+            if time.time() - saved > 300 and i < len(todo):
+                save()
+                saved = time.time()
         self.timing["whisper"] += time.time() - t0
 
     def _basic_pitch(self, pairs, pack_dir, counts, failures):
