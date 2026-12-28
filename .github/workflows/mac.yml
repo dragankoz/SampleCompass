@@ -12,7 +12,12 @@ concurrency:
   cancel-in-progress: true
 jobs:
   test:
-    runs-on: macos-15
+    # GitHub is often short of these machines; a job no machine picks up is cancelled after about 15 minutes.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -26,21 +31,26 @@ jobs:
       - name: Set up the analyzer
         run: scripts/setup-mac.sh --stage2
       - name: Build
+        if: ${{ !cancelled() }}
         run: cd app && dotnet publish -c Release -o bin/publish
       - name: Make the test sounds
+        if: ${{ !cancelled() }}
         run: analyzer/.venv/bin/python scripts/smoke_test.py make "$RUNNER_TEMP/lib"
       - name: Analyze
+        if: ${{ !cancelled() }}
         run: app/bin/publish/SampleCompass run --root "$RUNNER_TEMP/lib" --stage2
       - name: Make the CLAP text model
+        if: ${{ !cancelled() }}
         run: |
           cd analyzer
           .venv/bin/python scripts/export_clap_text.py ../app/models/clap-text
           cd ../app && dotnet publish -c Release -o bin/publish
           bin/publish/SampleCompass serve --root "$RUNNER_TEMP/lib" --selftest
       - name: Check the results
+        if: ${{ !cancelled() }}
         run: analyzer/.venv/bin/python scripts/smoke_test.py check "$RUNNER_TEMP/lib" app/bin/publish/SampleCompass
       - name: Again on the processor only
-        if: always()
+        if: ${{ !cancelled() }}
         env:
           SA_DEVICE: cpu
         run: |
