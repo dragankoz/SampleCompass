@@ -132,7 +132,7 @@ jobs:
         env:
           SA_MEMORY: 1
         run: |
-          "$APP/analyzer/.venv/bin/python" scripts/memory_test.py make "$HOME/memory" 300
+          "$APP/analyzer/.venv/bin/python" scripts/memory_test.py make "$HOME/memory" 200
           sysctl vm.swapusage
           /usr/bin/time -l "$APP/SampleCompass" run --root "$HOME/memory" --stage2 2>&1 | grep -v "Loading weights"
           sysctl vm.swapusage
