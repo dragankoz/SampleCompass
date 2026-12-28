@@ -114,7 +114,7 @@ Everything above works without these.
 
 | Download | What it adds | Without it |
 |---|---|---|
-| REX library, by Reason Studios | RX2 files | RX2 files are listed as errors; the rest is analyzed |
+| REX library, free with [Kontakt 8 Player](https://www.native-instruments.com/products/kontakt-player) | RX2 files | RX2 files are listed as errors; the rest is analyzed |
 | CLAP text model (made on your PC, 501 MB, see below) | Finding sounds by description, such as "warm detuned analog pad" | Filters, text search and "sounds like this one" still work |
 | Stage 2 (`scripts\setup-windows.ps1 -Stage2`, about 2.5 GB) | Everything in the next five rows | Stage 1 results only |
 | - Discogs-EffNet and MTG-Jamendo [models](https://essentia.upf.edu/models.html) | Genre, mood and instruments; similarity by style | |
@@ -123,15 +123,16 @@ Everything above works without these.
 | - Basic Pitch | MIDI of melodies and chords | |
 | - ADTOF | Drum MIDI and drum patterns | |
 
-**REX library:** at each run, SampleCompass says whether RX2 files can be read. It doesn't include the library, but it finds
-the copy that some music programs install:
+**REX library:** at each run, SampleCompass says whether RX2 files can be read. It doesn't include the library, but on Windows
+it finds the copy that some music programs install:
 
+- **Free: [Kontakt 8 Player](https://www.native-instruments.com/products/kontakt-player)** by Native Instruments installs it.
+  Kontakt 7 does too.
 - **Ableton Live comes with it** in the [Standard and Suite editions](https://www.ableton.com/live/compare-editions/), not in
-  Intro. Tested with Live 12 Suite on Windows. The [free 30-day trial](https://www.ableton.com/trial/) is the Suite edition,
-  so it should work too, but that hasn't been tried.
-- **Native Instruments Kontakt 7** comes with it too. Tested on Windows.
+  Intro.
 
-If yours is somewhere else, add `--rex-dll PATH`. Got the library after a pack was analyzed? The next `run` names the packs to run again.
+RX2 files have been read with the copies from Live 12 Suite and Kontakt 7. Kontakt 8 Player's copy has the same version, 1.8.1,
+but hasn't been tried yet. If yours is somewhere else, add `--rex-dll PATH`. Got the library after a pack was analyzed? The next `run` names the packs to run again.
 
 **CLAP text model:** after a first `run`, from the repository folder. Then publish again, so the model is copied next to the program.
 
