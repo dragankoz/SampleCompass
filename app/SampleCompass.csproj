@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -6,11 +6,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <!-- The REX Shared Library is 64-bit only. -->
-    <PlatformTarget>x64</PlatformTarget>
     <AssemblyName>SampleCompass</AssemblyName>
     <RootNamespace>SampleIndex</RootNamespace>
-    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <!-- Windows (also when cross-building on Linux), or Apple Silicon when built on a Mac; -r picks another. -->
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('OSX'))">osx-arm64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <!-- The REX Shared Library is 64-bit only. -->
+    <PlatformTarget Condition="'$(RuntimeIdentifier)' == 'win-x64'">x64</PlatformTarget>
     <InvariantGlobalization>true</InvariantGlobalization>
     <SelfContained>false</SelfContained>
   </PropertyGroup>

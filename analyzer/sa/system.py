@@ -8,6 +8,9 @@ import sys
 from pathlib import Path
 
 WINDOWS = sys.platform == "win32"
+if sys.platform == "darwin":
+    # Before torch is imported: run the few operations Apple's GPU lacks on the processor instead of failing
+    os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
 REPO = Path(__file__).resolve().parents[2]
 DEFAULT_ROOT = r"J:\Wav" if WINDOWS else "/mnt/j/Wav"
 MAX_WORKERS = 60 if WINDOWS else 1000  # Windows can wait on at most 63 process handles
@@ -35,9 +38,20 @@ def venv_python(venv: Path) -> Path:
     return venv / ("Scripts/python.exe" if WINDOWS else "bin/python")
 
 
+def torch_device() -> str:
+    """The fastest device PyTorch can use here: "cuda" (NVIDIA), "mps" (Apple's GPU) or "cpu". SA_DEVICE forces one."""
+    if os.environ.get("SA_DEVICE"):
+        return os.environ["SA_DEVICE"]
+    import torch
+
+    if torch.cuda.is_available():
+        return "cuda"
+    return "mps" if torch.backends.mps.is_available() else "cpu"
+
+
 def stage2_python() -> Path:
-    """Stage 2 has its own environment (.venv-s2) on Linux; on Windows it shares stage 1's."""
-    return venv_python(REPO / "analyzer" / (".venv" if WINDOWS else ".venv-s2"))
+    """Stage 2 has its own environment (.venv-s2) on Linux; on Windows and Macs it shares stage 1's."""
+    return venv_python(REPO / "analyzer" / (".venv-s2" if sys.platform == "linux" else ".venv"))
 
 
 def fpcalc() -> str | None:

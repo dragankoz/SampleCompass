@@ -45,7 +45,7 @@ import soxr
 from ..fields import F
 from ..music import camelot, keys_related
 from ..pack import ANALYSIS_DIR, NEW_META, log, summarize, write_json_atomic
-from ..system import DEFAULT_ROOT, long_path, utf8_output
+from ..system import DEFAULT_ROOT, long_path, torch_device, utf8_output
 from . import effnet as eff
 from .mert_embed import MAX_S as MERT_MAX_S
 from .mert_embed import SR as MERT_SR
@@ -115,10 +115,11 @@ class ModelLoadError(RuntimeError):
 
 
 class Stage2:
-    def __init__(self, root: Path, device: str = "cuda"):
+    def __init__(self, root: Path, device: str | None = None):
         self.root = root
         self.analysis = root / ANALYSIS_DIR
-        self.device = device
+        self.device = device or torch_device()
+        log(f"stage 2 models run on: {self.device}")
         self._m: dict = {}
         self._load_error: ModelLoadError | None = None
         self._sing_text = None  # (prompt embeddings, logit scale), made on first use
@@ -170,6 +171,8 @@ class Stage2:
                 import torch
                 if torch.cuda.is_available():
                     torch.cuda.empty_cache()
+                elif self.device == "mps":
+                    torch.mps.empty_cache()
             except ImportError:
                 pass
 

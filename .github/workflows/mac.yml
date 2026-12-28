@@ -1,0 +1,48 @@
+# Builds SampleCompass on an Apple Silicon Mac and runs both analysis stages and the search on generated sounds.
+# Started by hand, or by a push that changes what the Mac version uses.
+name: Mac
+on:
+  workflow_dispatch:
+  push:
+    paths: ["app/**", "analyzer/**", "scripts/setup-mac.sh", "scripts/smoke_test.py", ".github/workflows/mac.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Computer
+        run: sw_vers; sysctl -n machdep.cpu.brand_string hw.memsize hw.ncpu; df -h /
+      - name: Install uv
+        run: brew install uv
+      - name: Set up the analyzer
+        run: scripts/setup-mac.sh --stage2
+      - name: Build
+        run: cd app && dotnet publish -c Release -o bin/publish
+      - name: Make the test sounds
+        run: analyzer/.venv/bin/python scripts/smoke_test.py make "$RUNNER_TEMP/lib"
+      - name: Analyze
+        run: app/bin/publish/SampleCompass run --root "$RUNNER_TEMP/lib" --stage2
+      - name: Make the CLAP text model
+        run: |
+          cd analyzer
+          .venv/bin/python scripts/export_clap_text.py ../app/models/clap-text
+          cd ../app && dotnet publish -c Release -o bin/publish
+          bin/publish/SampleCompass serve --root "$RUNNER_TEMP/lib" --selftest
+      - name: Check the results
+        run: analyzer/.venv/bin/python scripts/smoke_test.py check "$RUNNER_TEMP/lib" app/bin/publish/SampleCompass
+      - name: Again on the processor only
+        if: always()
+        env:
+          SA_DEVICE: cpu
+        run: |
+          app/bin/publish/SampleCompass run --root "$RUNNER_TEMP/lib" --stage2 --redo
+          analyzer/.venv/bin/python scripts/smoke_test.py check "$RUNNER_TEMP/lib" app/bin/publish/SampleCompass

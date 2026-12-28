@@ -4,17 +4,17 @@ namespace SampleIndex;
 
 /// <summary>
 /// The 'run' command: decode RX2, run stage 1 (output streams to this console), optionally stage 2 (its own Python
-/// environment in WSL, .venv-s2), then rebuild the index. The analyzer runs in WSL or directly on Windows.
+/// environment in WSL, .venv-s2), then rebuild the index. The analyzer runs in WSL or directly on this computer.
 /// </summary>
 internal static class Runner
 {
     public static int Run(Options o)
     {
-        bool windows = o.Backend == "windows";
+        bool direct = o.Backend == "native";
         // Checked before any work, so a long run doesn't stop halfway.
-        var native = windows ? WindowsAnalyzer(o.Analyzer) : "";
-        if (windows && o.Stage2 && !File.Exists(Path.Combine(native, ".venv", "Lib", "site-packages", "basic_pitch", "__init__.py")))
-            throw new FileNotFoundException("stage 2 is not set up: run scripts\\setup-windows.ps1 -Stage2 first");
+        var native = direct ? NativeAnalyzer(o.Analyzer) : "";
+        if (direct && o.Stage2 && !File.Exists(Path.Combine(native, ".venv", SitePackages, "basic_pitch", "__init__.py")))
+            throw new FileNotFoundException($"stage 2 is not set up: run {Setup} {(OperatingSystem.IsWindows() ? "-Stage2" : "--stage2")} first");
 
         bool rex = RexCommand.Announce(o.RexDll);
         if (Library.EnumerateFiles(o.Root, o.Packs, [".rx2"]).Any())
@@ -24,30 +24,30 @@ internal static class Runner
             else Console.WriteLine("RX2 files that were not decoded before are listed as errors; everything else is analyzed.");
         }
 
-        var analyzer = windows ? native : WslAnalyzer(o);
-        var root = windows ? o.Root : Library.ToWsl(o.Root);
+        var analyzer = direct ? native : WslAnalyzer(o);
+        var root = direct ? o.Root : Library.ToWsl(o.Root);
         int failures = 0;
 
-        Console.WriteLine($"== analysis, stage 1 ({(windows ? "Windows" : "WSL")})");
+        Console.WriteLine($"== analysis, stage 1, {(direct ? "on this computer" : "in WSL")}");
         var stage1 = new List<List<string>>();
         if (o.Packs.Count > 0)
             foreach (var p in o.Packs)
-                stage1.Add(["pack", windows ? Path.Combine(root, p) : $"{root}/{p}", "--root", root, "--workers", o.Workers.ToString()]);
+                stage1.Add(["pack", direct ? Path.Combine(root, p) : $"{root}/{p}", "--root", root, "--workers", o.Workers.ToString()]);
         else
             stage1.Add(["library", "--root", root, "--workers", o.Workers.ToString(), .. o.Redo ? new[] { "--redo" } : []]);
         foreach (var c in stage1)
-            failures += windows
-                ? Start(WindowsPython(analyzer), analyzer, ["-m", "sa.cli", .. c])
+            failures += direct
+                ? Start(NativePython(analyzer), analyzer, ["-m", "sa.cli", .. c])
                 : Wsl(o.Distro, analyzer, [analyzer + "/.venv/bin/sa", .. c]);
 
         if (o.Stage2)
         {
-            Console.WriteLine($"== analysis, stage 2 ({(windows ? "Windows" : "WSL")})");
+            Console.WriteLine($"== analysis, stage 2, {(direct ? "on this computer" : "in WSL")}");
             List<string> c = ["-m", "sa.ml.stage2", "--root", root];
             if (o.Redo) c.Add("--redo");
             if (o.Packs.Count > 0) { c.Add("--only"); c.AddRange(o.Packs); }
-            failures += windows
-                ? Start(WindowsPython(analyzer), analyzer, c)
+            failures += direct
+                ? Start(NativePython(analyzer), analyzer, c)
                 : Wsl(o.Distro, analyzer, [analyzer + "/.venv-s2/bin/python", .. c]);
         }
 
@@ -58,17 +58,22 @@ internal static class Runner
 
     static readonly string[] Env = ["PYTHONUNBUFFERED=1", "HF_HUB_DISABLE_TELEMETRY=1", "TF_CPP_MIN_LOG_LEVEL=3"];
 
-    static string WindowsPython(string analyzer) => Path.Combine(analyzer, ".venv", "Scripts", "python.exe");
+    static readonly string Setup = OperatingSystem.IsWindows() ? @"scripts\setup-windows.ps1" : "scripts/setup-mac.sh";
+    static readonly string SitePackages = OperatingSystem.IsWindows() ? @"Lib\site-packages" : "lib/python3.14/site-packages";
 
-    /// <summary>The analyzer folder on Windows: --analyzer, or the one in the repository above this program.</summary>
-    static string WindowsAnalyzer(string? given)
+    static string NativePython(string analyzer) => OperatingSystem.IsWindows()
+        ? Path.Combine(analyzer, ".venv", "Scripts", "python.exe")
+        : Path.Combine(analyzer, ".venv", "bin", "python");
+
+    /// <summary>The analyzer folder on this computer: --analyzer, or the one in the repository above this program.</summary>
+    static string NativeAnalyzer(string? given)
     {
         var dir = given is null ? null : Path.GetFullPath(given);
         for (var d = new DirectoryInfo(AppContext.BaseDirectory); dir is null && d is not null; d = d.Parent)
             if (File.Exists(Path.Combine(d.FullName, "analyzer", "sa", "cli.py"))) dir = Path.Combine(d.FullName, "analyzer");
         if (dir is null) throw new DirectoryNotFoundException("analyzer folder not found: pass it with --analyzer");
-        if (!File.Exists(WindowsPython(dir)))
-            throw new FileNotFoundException($"no Python environment in {dir}: run scripts\\setup-windows.ps1 first");
+        if (!File.Exists(NativePython(dir)))
+            throw new FileNotFoundException($"no Python environment in {dir}: run {Setup} first");
         return dir;
     }
 

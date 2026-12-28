@@ -261,7 +261,7 @@ internal static partial class Indexer
                 Bind(c, "$k", k); Bind(c, "$v", v); c.ExecuteNonQuery();
             }
             Lib("root", o.Root);
-            Lib("root_wsl", Library.ToWsl(o.Root));
+            if (OperatingSystem.IsWindows()) Lib("root_wsl", Library.ToWsl(o.Root));
             Lib("built", DateTime.Now.ToString("s"));
             Lib("index_schema_version", SchemaVersion);
             Lib("paths", "samples.path is relative to 'root' (backslashes, no drive letter)");

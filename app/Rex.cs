@@ -52,6 +52,7 @@ internal static unsafe class RexLib
     public static string? TryLoad(string? given)
     {
         if (_lib != 0) return null;
+        if (!OperatingSystem.IsWindows()) return "reading RX2 files works only on Windows so far";
         string? problem = null;
         // Newest first: 1.8.1 renders some loops more accurately than 1.7.0 (compared with the original WAVs of a pack).
         var found = (given is null ? Candidates() : [given]).Where(File.Exists).OrderByDescending(FileVersion);
@@ -321,7 +322,7 @@ internal static class RexCommand
             return true;
         }
         Console.WriteLine($"RX2 support: no, {problem}.");
-        Console.WriteLine(HowToGet);
+        if (OperatingSystem.IsWindows()) Console.WriteLine(HowToGet);
         return false;
     }
 

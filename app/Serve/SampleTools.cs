@@ -193,21 +193,21 @@ internal sealed class SampleTools(Store store)
         using (var r = c.ExecuteReader())
         {
             r.Read();
-            o["file"] = store.WinPath(r.GetString(r.GetOrdinal("path")));
+            o["file"] = store.FullPath(r.GetString(r.GetOrdinal("path")));
             for (int i = 0; i < r.FieldCount; i++)
             {
                 var name = r.GetName(i);
                 if (r.IsDBNull(i) || name == "pack_id") continue;
                 if (name == "json") { raw = r.GetString(i); continue; }
                 var val = r.GetValue(i);
-                o[name] = name is "midi_path" or "notes_midi_path" or "drum_midi_path" ? store.WinPath((string)val) : Node(val);
+                o[name] = name is "midi_path" or "notes_midi_path" or "drum_midi_path" ? store.FullPath((string)val) : Node(val);
             }
         }
         o["review"] = Rows(db, "select field, reason from review_queue where sample_id = $p0", id);
         o["duplicates"] = Rows(db, "select other_path, how from duplicates where sample_id = $p0", id);
         var midi = Rows(db, "select * from midi_files where sample_id = $p0", id);
         foreach (var m in midi.OfType<JsonObject>())
-            if (m["path"]?.GetValue<string>() is { } p) m["path"] = store.WinPath(p);
+            if (m["path"]?.GetValue<string>() is { } p) m["path"] = store.FullPath(p);
         o["midi_files"] = midi;
         if (include_raw && raw is not null) o["raw"] = JsonNode.Parse(raw);
         return o;
@@ -244,7 +244,7 @@ internal sealed class SampleTools(Store store)
                 while (r.Read()) genres[r.GetString(0)] = r.GetInt64(1);
             packs.Add(new JsonObject
             {
-                ["name"] = p.name, ["folder"] = store.WinPath(p.path), ["files"] = p.files, ["types"] = s["types"]?.DeepClone(),
+                ["name"] = p.name, ["folder"] = store.FullPath(p.path), ["files"] = p.files, ["types"] = s["types"]?.DeepClone(),
                 ["categories"] = Top("categories", 8), ["loop_bpms"] = Top("loop_bpms", 5), ["keys"] = Top("keys", 5),
                 ["genres"] = genres, ["review_items"] = p.review,
             });

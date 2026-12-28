@@ -20,7 +20,7 @@ from .fields import Candidate, F, decide
 from .midi import MIDI_EXT, link_midi
 from .music import camelot, keys_related
 from .names import FAMILY
-from .system import MAX_WORKERS
+from .system import MAX_WORKERS, torch_device
 from .worker import GENERIC, analyze_file, sample_id
 
 AUDIO_EXT = {".wav", ".wave", ".aif", ".aiff", ".aifc", ".rx2", ".mp3"}
@@ -248,11 +248,11 @@ def write_json_atomic(path: Path, data: dict) -> None:
 
 
 class PackRunner:
-    def __init__(self, library_root: Path, workers: int = 16, device: str = "cuda"):
+    def __init__(self, library_root: Path, workers: int = 16, device: str | None = None):
         self.root = library_root
         self.analysis = library_root / ANALYSIS_DIR
-        self.workers = min(workers, MAX_WORKERS)
-        self.device = device
+        self.workers = min(workers, MAX_WORKERS, os.cpu_count() or 1)
+        self.device = device  # None: the fastest one, chosen when CLAP is loaded
         self._clap = None
         self._pool = None
 
@@ -276,6 +276,8 @@ class PackRunner:
         if self._clap is None:
             from .ml.clap import Clap
             log("loading CLAP model")
+            self.device = self.device or torch_device()
+            log(f"  CLAP runs on: {self.device}")
             self._clap = Clap(self.device)
         return self._clap
 

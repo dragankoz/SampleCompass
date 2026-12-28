@@ -19,9 +19,10 @@ internal static class Program
               MCP server (stdio) for searching the index. --selftest checks the CLAP text model and exits.
 
         Options:
-          --backend NAME    where the analyzer runs: wsl (default) or windows
+          --backend NAME    where the analyzer runs: wsl (default on Windows) or native, which is directly on this
+                            computer (the only choice on a Mac; "windows" means the same)
           --distro NAME     WSL distribution (default Ubuntu-26.04)
-          --analyzer PATH   analyzer folder (default: ~/sample-analyzer in WSL; for windows, the analyzer folder
+          --analyzer PATH   analyzer folder (default: ~/sample-analyzer in WSL; for native, the analyzer folder
                             of the repository this program was built in)
           --rex-dll PATH    REX Shared Library, for RX2 files (default: search where Reason Studios installs it)
         """;
@@ -60,13 +61,13 @@ internal static class Program
 
 internal sealed class Options
 {
-    public string Root = @"J:\Wav";
+    public string Root = OperatingSystem.IsWindows() ? @"J:\Wav" : "";
     public string? Db;
     public List<string> Packs = [];
     public bool Force, Stage2, Redo, SelfTest;
     public int Workers = 16;
     public string Distro = "Ubuntu-26.04";
-    public string Backend = "wsl";
+    public string Backend = OperatingSystem.IsWindows() ? "wsl" : "native";
     public string? Analyzer;
     public string? RexDll;
 
@@ -90,7 +91,9 @@ internal sealed class Options
                 case "--workers": o.Workers = int.Parse(Next()); break;
                 case "--backend":
                     o.Backend = Next().ToLowerInvariant();
-                    if (o.Backend is not ("wsl" or "windows")) throw new ArgumentException("--backend must be wsl or windows");
+                    if (o.Backend == "windows") o.Backend = "native";
+                    if (o.Backend is not ("wsl" or "native")) throw new ArgumentException("--backend must be wsl or native");
+                    if (o.Backend == "wsl" && !OperatingSystem.IsWindows()) throw new ArgumentException("--backend wsl only exists on Windows");
                     break;
                 case "--distro": o.Distro = Next(); break;
                 case "--analyzer": o.Analyzer = Next(); break;
@@ -98,6 +101,7 @@ internal sealed class Options
                 default: throw new ArgumentException($"unknown option '{a[i]}'");
             }
         }
+        if (o.Root == "") throw new ArgumentException("add --root <the folder that holds your sample packs>");
         if (!Directory.Exists(o.Root)) throw new DirectoryNotFoundException($"library root not found: {o.Root}");
         foreach (var p in o.Packs)
             if (!Directory.Exists(Path.Combine(o.Root, Path.GetFileName(p))))
@@ -127,6 +131,10 @@ internal static class Library
                 if (exts.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase) && !Path.GetFileName(f).StartsWith("._"))
                     yield return f;
     }
+
+    /// <summary>A path as stored in the index (relative, with backslashes on every system) -> the full path on this one.</summary>
+    public static string FullPath(string root, string rel) =>
+        Path.Combine(root, OperatingSystem.IsWindows() ? rel : rel.Replace('\\', '/'));
 
     /// <summary>J:\Wav\x -> /mnt/j/Wav/x</summary>
     public static string ToWsl(string winPath)

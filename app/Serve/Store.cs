@@ -12,7 +12,7 @@ namespace SampleIndex.Serve;
 /// </summary>
 internal sealed partial class Store(string dbPath, string root, string modelsDir)
 {
-    public string Root { get; } = root.TrimEnd('\\');
+    public string Root { get; } = Path.TrimEndingDirectorySeparator(root);
 
     public SqliteConnection Open()
     {
@@ -40,13 +40,14 @@ internal sealed partial class Store(string dbPath, string root, string modelsDir
         return c;
     }
 
-    public string? WinPath(string? rel) => string.IsNullOrEmpty(rel) ? null : Root + "\\" + rel;
+    public string? FullPath(string? rel) => string.IsNullOrEmpty(rel) ? null : Library.FullPath(Root, rel);
 
-    /// <summary>A Windows path, a WSL path or a path relative to the root -> the relative form stored in samples.path.</summary>
+    /// <summary>A full path (on Windows also a WSL path) or a path relative to the root -> the relative form stored in samples.path.</summary>
     public string RelPath(string p)
     {
         p = p.Trim().Trim('"');
-        foreach (var prefix in new[] { Root + "\\", Library.ToWsl(Root) + "/" })
+        string[] roots = OperatingSystem.IsWindows() ? [Root + "\\", Library.ToWsl(Root) + "/"] : [Root + "/"];
+        foreach (var prefix in roots)
             if (p.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) { p = p[prefix.Length..]; break; }
         return p.Replace('/', '\\');
     }
@@ -167,7 +168,7 @@ internal sealed partial class Store(string dbPath, string root, string modelsDir
     public JsonObject Compact(SqliteDataReader r, float? score = null, string? tuneTo = null)
     {
         object? Get(string col) { var i = r.GetOrdinal(col); return r.IsDBNull(i) ? null : r.GetValue(i); }
-        var o = new JsonObject { ["id"] = r.GetString(r.GetOrdinal("id")), ["file"] = WinPath(Get("path") as string), ["pack"] = Get("pack") as string };
+        var o = new JsonObject { ["id"] = r.GetString(r.GetOrdinal("id")), ["file"] = FullPath(Get("path") as string), ["pack"] = Get("pack") as string };
         foreach (var k in Plain)
             switch (Get(k))
             {
@@ -183,7 +184,7 @@ internal sealed partial class Store(string dbPath, string root, string modelsDir
             o["lyrics"] = ly.Length > 160 ? ly[..160] : ly;
         var midi = new JsonObject();
         foreach (var (k, c) in new[] { ("notes", "notes_midi_path"), ("drums", "drum_midi_path"), ("pack_midi", "midi_path") })
-            if (Get(c) is string p && p.Length > 0) midi[k] = WinPath(p);
+            if (Get(c) is string p && p.Length > 0) midi[k] = FullPath(p);
         if (midi.Count > 0) o["midi"] = midi;
         var pat = new JsonObject();
         foreach (var (k, c) in new[] { ("kick", "kick_pattern"), ("snare", "snare_pattern"), ("hihat", "hihat_pattern") })

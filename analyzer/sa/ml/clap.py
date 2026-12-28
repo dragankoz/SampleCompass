@@ -89,7 +89,8 @@ class Clap:
             inp = self.processor(audio=audio, sampling_rate=48000, return_tensors="pt")
         except TypeError:
             inp = self.processor(audios=audio, sampling_rate=48000, return_tensors="pt")
-        inp = {k: (v.to(self.device).half() if v.dtype == torch.float32 else v.to(self.device)) for k, v in inp.items()}
+        dtype = next(self.model.parameters()).dtype  # half precision on CUDA only
+        inp = {k: v.to(self.device, dtype) if v.is_floating_point() else v.to(self.device) for k, v in inp.items()}
         e = self.model.get_audio_features(**inp)
         e = e.pooler_output if hasattr(e, "pooler_output") else e
         return torch.nn.functional.normalize(e.float(), dim=-1).cpu().numpy()
