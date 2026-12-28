@@ -34,6 +34,8 @@ There is no installer yet, so you build it from source.
 - [Git](https://git-scm.com/downloads), the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) and
   [uv](https://github.com/astral-sh/uv#installation), which also installs the right Python
 - Several GB of free disk space, mostly for PyTorch
+- **Not needed for the steps below: WSL2.** You need it only for stage 2, which adds genre, mood, instruments, lyrics and
+  transcribed MIDI. See [Optional downloads](#optional-downloads).
 - The Claude desktop app or Claude Code, to search the library
 - Your samples in one folder, with each pack in its own folder directly under it, for example `D:\Samples\<pack>\...`.
   WAV, AIFF, MP3 and RX2 are read.
