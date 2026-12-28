@@ -157,13 +157,14 @@ internal sealed partial class Store(string dbPath, string root, string modelsDir
     public const string RowCols = """
         s.id, s.path, p.name as pack, s.type, s.category, s.role, s.genre, s.bpm, s.key, s.root_note,
         s.bars, s.duration_s, s.tags, s.mood, s.mood_theme, s.instruments, s.lyrics, s.has_words, s.midi_path,
-        s.notes_midi_path, s.drum_midi_path, s.kick_pattern, s.snare_pattern, s.hihat_pattern
+        s.notes_midi_path, s.drum_midi_path, s.kick_pattern, s.snare_pattern, s.hihat_pattern,
+        s.root_pc, s.root_midi, s.root_cents, s.root_conf, s.decay_ms, s.tail_ms, s.brightness
         """;
 
-    static readonly string[] Plain = ["type", "category", "role", "genre", "bpm", "key", "root_note", "bars", "tags", "mood", "mood_theme", "instruments"];
+    static readonly string[] Plain = ["type", "category", "role", "genre", "bpm", "key", "root_note", "root_midi", "root_cents", "root_conf", "decay_ms", "tail_ms", "brightness", "bars", "tags", "mood", "mood_theme", "instruments"];
 
     /// <summary>One result row in the compact form the tools return.</summary>
-    public JsonObject Compact(SqliteDataReader r, float? score = null)
+    public JsonObject Compact(SqliteDataReader r, float? score = null, string? tuneTo = null)
     {
         object? Get(string col) { var i = r.GetOrdinal(col); return r.IsDBNull(i) ? null : r.GetValue(i); }
         var o = new JsonObject { ["id"] = r.GetString(r.GetOrdinal("id")), ["file"] = WinPath(Get("path") as string), ["pack"] = Get("pack") as string };
@@ -176,6 +177,7 @@ internal sealed partial class Store(string dbPath, string root, string modelsDir
                 case double d: o[k] = Math.Round(d, 2); break;
                 case long l: o[k] = l; break;
             }
+        if (tuneTo is not null && Get("root_pc") is string pc) o["tune_shift"] = Keys.Shift(pc, Keys.Note(tuneTo));
         o["duration_s"] = Get("duration_s") is double dur ? Math.Round(dur, 2) : null;
         if (Get("has_words") is long hw && hw == 1 && Get("lyrics") is string ly && ly.Length > 0)
             o["lyrics"] = ly.Length > 160 ? ly[..160] : ly;
@@ -191,7 +193,7 @@ internal sealed partial class Store(string dbPath, string root, string modelsDir
         return o;
     }
 
-    public Dictionary<string, JsonObject> RowsById(SqliteConnection db, IReadOnlyList<string> ids)
+    public Dictionary<string, JsonObject> RowsById(SqliteConnection db, IReadOnlyList<string> ids, string? tuneTo = null)
     {
         var res = new Dictionary<string, JsonObject>();
         for (int i = 0; i < ids.Count; i += 500)
@@ -200,7 +202,7 @@ internal sealed partial class Store(string dbPath, string root, string modelsDir
             var ph = string.Join(",", chunk.Select((_, j) => "$p" + j));
             using var c = Command(db, $"select {RowCols} from samples s join packs p on p.id = s.pack_id where s.id in ({ph})", chunk.Cast<object?>().ToList());
             using var r = c.ExecuteReader();
-            while (r.Read()) res[r.GetString(0)] = Compact(r);
+            while (r.Read()) res[r.GetString(0)] = Compact(r, tuneTo: tuneTo);
         }
         return res;
     }

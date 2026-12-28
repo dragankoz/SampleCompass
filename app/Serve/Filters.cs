@@ -9,7 +9,9 @@ internal sealed record Filters(
     double? Bpm = null, double BpmTolerance = 2.0, bool HalfDouble = false,
     string? Key = null, bool CompatibleKeys = false, string? RootNote = null,
     double? MinDuration = null, double? MaxDuration = null, double? Bars = null,
-    bool? HasLyrics = null, bool? FourOnTheFloor = null, bool? HasMidi = null)
+    bool? HasLyrics = null, bool? FourOnTheFloor = null, bool? HasMidi = null,
+    double? MinDecay = null, double? MaxDecay = null, double? MinBrightness = null, double? MaxBrightness = null,
+    string? TuneTo = null, int TuneRange = 2)
 {
     public (List<string> where, List<object?> args) Build()
     {
@@ -39,9 +41,7 @@ internal sealed record Filters(
         }
         if (RootNote is { } rn)
         {
-            var pc = Keys.PitchClass(rn.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-'))
-                     ?? throw new McpException($"can't read root note '{rn}'");
-            w.Add($"s.root_pc = {P(pc)}");
+            w.Add($"s.root_pc = {P(Keys.Note(rn))}");
         }
         if (MinDuration is { } mn) w.Add($"s.duration_s >= {P(mn)}");
         if (MaxDuration is { } mx) w.Add($"s.duration_s <= {P(mx)}");
@@ -50,6 +50,21 @@ internal sealed record Filters(
         if (FourOnTheFloor is { } f4) w.Add($"coalesce(s.four_on_the_floor, 0) = {P(f4 ? 1 : 0)}");
         if (HasMidi is { } hm)
             w.Add($"(s.notes_midi_path is not null or s.drum_midi_path is not null or s.midi_path is not null) = {P(hm ? 1 : 0)}");
+        // decay_ms is null when a sound ends before it falls 20 dB below its peak: sustained, or simply cut short.
+        // Its length stands in then, so a 150 ms kick counts as short and a held 808 as long.
+        const string decay = "coalesce(s.decay_ms, s.duration_s * 1000)";
+        if (MinDecay > MaxDecay) throw new McpException("min_decay_ms is larger than max_decay_ms");
+        if (MinDecay is { } nd) w.Add($"{decay} >= {P(nd)}");
+        if (MaxDecay is { } xd) w.Add($"{decay} <= {P(xd)}");
+        if (MinBrightness is < 0 or > 1 || MaxBrightness is < 0 or > 1) throw new McpException("brightness limits must be 0-1");
+        if (MinBrightness > MaxBrightness) throw new McpException("min_brightness is larger than max_brightness");
+        if (MinBrightness is { } nb) w.Add($"s.brightness >= {P(nb)}");
+        if (MaxBrightness is { } xb) w.Add($"s.brightness <= {P(xb)}");
+        if (TuneTo is { } tt)
+        {
+            if (TuneRange is < 0 or > 6) throw new McpException("tune_range must be 0-6 semitones");
+            w.Add($"s.root_pc in ({string.Join(",", Keys.Near(Keys.Note(tt), TuneRange).Select(x => P(x)))})");
+        }
         return (w, a);
     }
 
@@ -72,6 +87,20 @@ internal static partial class Keys
         if (Enharmonic.TryGetValue(s, out var e)) s = e;
         return Pcs.Contains(s) ? s : null;
     }
+
+    /// <summary>A note name with or without octave ('F', 'Bb', 'C#2') -> pitch class; the octave is ignored.</summary>
+    public static string Note(string s) =>
+        PitchClass(s.Trim().TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-')) ?? throw new McpException($"can't read note '{s}'");
+
+    /// <summary>Semitones to transpose a sound from one pitch class to another, the short way round (-5..6).</summary>
+    public static int Shift(string from, string to)
+    {
+        int d = (Array.IndexOf(Pcs, to) - Array.IndexOf(Pcs, from) + 12) % 12;
+        return d > 6 ? d - 12 : d;
+    }
+
+    /// <summary>The pitch classes at most 'range' semitones from pc.</summary>
+    public static string[] Near(string pc, int range) => [.. Pcs.Where(p => Math.Abs(Shift(p, pc)) <= range)];
 
     /// <summary>'Am', 'A minor', 'a min', 'F#m', 'Gb major', 'C', '8A' -> Camelot code like '8A'.</summary>
     public static string? ParseKey(string k)

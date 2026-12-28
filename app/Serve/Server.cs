@@ -17,6 +17,9 @@ internal static class Server
         - similar_samples: sounds like a given sample (clap = overall sound, effnet = style, mert = musical content).
         - get_sample: everything known about one sample, including review flags and duplicates.
         - library_overview, list_packs: what is in the library and which values the filters accept.
+        - Filters for the character of a sound: min/max_decay_ms, min/max_brightness, and tune_to + tune_range, which
+          finds one-shots that reach a note with little transposing (loops have no root note: use key). 'tune_shift' =
+          semitones to apply; 'root_cents' = how far the sound measures from its root note, to fine-tune by; check root_conf.
         - run_sql: read-only SQL on the index for anything the other tools don't cover.
 
         'file' values are Windows paths, ready to load in a DAW (e.g. Ableton's live_sample_import).
