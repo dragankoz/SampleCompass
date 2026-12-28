@@ -1,4 +1,4 @@
-# Builds SampleCompass on an Apple Silicon Mac and runs both analysis stages and the search on generated sounds.
+# Builds SampleCompass on an Apple Silicon Mac and runs both analysis stages and the search on generated sounds and one public-domain speech clip.
 # Started by hand, or by a push that changes what the Mac version uses.
 name: Mac
 on:

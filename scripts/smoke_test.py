@@ -1,15 +1,17 @@
 """End-to-end check with generated sounds whose tempo, key and notes are known. No real samples needed.
 
-  python scripts/smoke_test.py make  <folder>                    write a small sample library (on a Mac, with speech)
+  python scripts/smoke_test.py make  <folder>                    write a small sample library (downloads one speech clip)
   SampleCompass run --root <folder> [--stage2]
   python scripts/smoke_test.py check <folder> <SampleCompass>    compare the results and query the MCP server
 
 Run it with the analyzer's Python (it uses numpy and soundfile).
 """
+import hashlib
+import io
 import json
-import shutil
 import subprocess
 import sys
+import urllib.request
 from pathlib import Path
 
 import numpy as np
@@ -17,8 +19,9 @@ import soundfile as sf
 
 SR = 44100
 PACK_A, PACK_B = "Test Drums", "Test Ünïcode パック"
-SENTENCE = ("Good evening ladies and gentlemen. This is a short test of the speech recognition. "
-            "Tomorrow the weather will be warm and sunny, and the train leaves at seven in the morning.")
+# Eleven seconds of President Kennedy's 1961 inaugural address (public domain), from the test files of OpenAI's Whisper
+SPEECH_URL = "https://raw.githubusercontent.com/openai/whisper/v20250625/tests/jfk.flac"
+SPEECH_SHA256 = "63a4b1e4c1dc655ac70961ffbf518acd249df237e5a0152faae9a4a836949715"
 
 
 def hz(midi: float) -> float:
@@ -92,12 +95,12 @@ def make(root: Path) -> None:
     am = [[57, 60, 64], [53, 57, 60], [50, 53, 57], [52, 56, 59]]                                # Am F Dm E
     write(b / "Sub" / "chords 120 bpm.wav", chord_loop(120, am), "WAV", "PCM_16")
     (b / "empty.aif").write_bytes(b"")
-    if shutil.which("say"):  # macOS speech; the name says nothing, so the speech probe has to find it
-        tmp = root / "say.aiff"
-        subprocess.run(["say", "-o", str(tmp), SENTENCE], check=True)
-        x, sr = sf.read(tmp, dtype="float32")
-        sf.write(b / "Sub" / "track 07.wav", x, sr, subtype="PCM_16")
-        tmp.unlink()
+    with urllib.request.urlopen(SPEECH_URL, timeout=60) as r:
+        data = r.read()
+    if hashlib.sha256(data).hexdigest() != SPEECH_SHA256:
+        raise SystemExit(f"{SPEECH_URL} is not the expected file")
+    x, sr = sf.read(io.BytesIO(data), dtype="float32")
+    sf.write(b / "Sub" / "track 07.wav", x, sr, subtype="PCM_16")  # a name that says nothing: the speech probe must find it
     print(f"{sum(1 for p in root.rglob('*') if p.is_file())} files in {root}")
 
 
@@ -171,9 +174,8 @@ def check(root: Path, exe: str) -> int:
         n = val("chords 120 bpm.wav", "pitch", "transcription")
         expect("chord MIDI", n, bool(n) and n.get("note_count", 0) >= 12)
         expect("genre", val("drum loop 120 bpm.wav", "ml", "genre"), bool(val("drum loop 120 bpm.wav", "ml", "genre")))
-        if "track 07.wav" in recs:
-            text = str(val("track 07.wav", "vocal", "lyrics"))
-            expect("speech", text, "weather" in text.lower() and val("track 07.wav", "metadata", "variant") == "spoken")
+        text, kind = str(val("track 07.wav", "vocal", "lyrics")), val("track 07.wav", "metadata", "variant")
+        expect("speech", (kind, val("track 07.wav", "technical", "duration_s"), text), "country" in text.lower() and kind == "spoken")
 
     m = Mcp(exe, root)
     r = m.tool("search_samples", type="loop", bpm=120)
