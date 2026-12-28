@@ -36,6 +36,19 @@ owner's existing installation, which stays in use until this one replaces it.
 - `app/Guide.cs` is the window the Start menu opens; `SampleCompass guide` runs the same with piped answers, for tests.
 - Never bundle the REX library, the models or ADTOF's code. Ask the owner before publishing a release.
 
+## Mac installer
+
+- `installer/build-mac.sh` (on an Apple Silicon Mac) makes `installer/output/SampleCompass-<version>-mac.pkg`; the workflow
+  `mac-installer.yml` does that and tests it on macOS 15 and 26 without developer tools. It uses the same `Setup.cs`,
+  `Guide.cs` and `ClaudeConfig.cs` as the Windows installer.
+- It installs for the current user only: everything in `~/Library/Application Support/SampleCompass` (the program, and what
+  `setup` downloads), plus `~/Applications/SampleCompass.app`, a small launcher (`installer/mac/launcher.c`) that opens the
+  program in Terminal. The downloads are not in the app, because macOS protects apps against changes.
+- A package and not a disk image, because files installed by a package are not quarantined: an unsigned program then needs
+  the user's approval in System Settings once, for the package, and not for every program and library in it.
+- macOS has no uninstaller for packages: `app/MacUninstall.cs` (menu choice 5) removes both places.
+- The package lists get their checksums from PyPI while building. PyTorch comes from PyPI; there is no choice of device.
+
 ## Essentia helper
 
 `native/essentia-helper/build-windows.sh` cross-compiles `bin/essentia-helper.exe` on Ubuntu; the built exe is committed

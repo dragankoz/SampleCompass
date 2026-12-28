@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>SampleCompass {VERSION}</title>
+    <license file="LICENSE.txt" mime-type="text/plain"/>
+    <conclusion file="conclusion.txt" mime-type="text/plain"/>
+    <!-- Only for the current user, in the home folder: no administrator password. -->
+    <domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="false"/>
+    <!-- Intel is listed so that the check below can say why it can't be installed there. -->
+    <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <installation-check script="supported()"/>
+    <script><![CDATA[
+        function refuse(title, message) {
+            my.result.type = 'Fatal';
+            my.result.title = title;
+            my.result.message = message;
+            return false;
+        }
+        function supported() {
+            if (system.sysctl('hw.optional.arm64') != 1)
+                return refuse('This Mac has an Intel processor',
+                    'SampleCompass needs a Mac with Apple Silicon (M1 or later), because PyTorch no longer supports Intel Macs.');
+            if (system.compareVersions(system.version.ProductVersion, '15.0') < 0)
+                return refuse('This version of macOS is too old', 'SampleCompass needs macOS 15 or later.');
+            return true;
+        }
+    ]]></script>
+    <choices-outline><line choice="all"/></choices-outline>
+    <choice id="all" title="SampleCompass">
+        <pkg-ref id="io.github.dragankoz.samplecompass.program"/>
+        <pkg-ref id="io.github.dragankoz.samplecompass.app"/>
+    </choice>
+    <pkg-ref id="io.github.dragankoz.samplecompass.program" version="{VERSION}">program.pkg</pkg-ref>
+    <pkg-ref id="io.github.dragankoz.samplecompass.app" version="{VERSION}">app.pkg</pkg-ref>
+</installer-gui-script>
