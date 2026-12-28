@@ -18,9 +18,18 @@ internal static class Program
           SampleCompass serve [--root J:\Wav] [--db PATH] [--selftest]
               MCP server (stdio) for searching the index. --selftest checks the CLAP text model and exits.
 
+        Only in the installed program (Windows); without a command it opens a window that guides you through all of it:
+          SampleCompass setup [--stage2] [--device nvidia|cpu]
+              Download Python, PyTorch and the models. --stage2 adds the models for genre, lyrics and MIDI.
+          SampleCompass connect [--root PATH] [--force]
+              Add the MCP server to the Claude desktop app. --force replaces an entry of another program.
+          SampleCompass disconnect
+              Remove it again. The uninstaller does this, with --force to also stop this program's other processes.
+
         Options:
-          --backend NAME    where the analyzer runs: wsl (default on Windows) or native, which is directly on this
-                            computer (the only choice on a Mac; "windows" means the same)
+          --backend NAME    where the analyzer runs: wsl (default on Windows when built from source) or native, which
+                            is directly on this computer (the default when installed, and the only choice on a Mac;
+                            "windows" means the same)
           --distro NAME     WSL distribution (default Ubuntu-26.04)
           --analyzer PATH   analyzer folder (default: ~/sample-analyzer in WSL; for native, the analyzer folder
                             of the repository this program was built in)
@@ -29,6 +38,13 @@ internal static class Program
 
     static int Main(string[] args)
     {
+        // 'guide' by name also accepts piped answers, for the test in .github/workflows/windows.yml.
+        if (Installed.Here && (args is ["guide"] || args.Length == 0 && !Console.IsInputRedirected))
+        {
+            Console.OutputEncoding = System.Text.Encoding.UTF8;
+            if (!Console.IsInputRedirected) Console.InputEncoding = System.Text.Encoding.Unicode;  // any character in a typed path
+            return Guide.Run();
+        }
         if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
         {
             Console.WriteLine(Usage);
@@ -36,9 +52,13 @@ internal static class Program
         }
         try
         {
-            var o = Options.Parse(args.Skip(1).ToArray());
-            return args[0].ToLowerInvariant() switch
+            var command = args[0].ToLowerInvariant();
+            var o = Options.Parse(args.Skip(1).ToArray(), needRoot: !(command is "setup" or "disconnect" || args.Contains("--selftest")));
+            return command switch
             {
+                "setup" => Setup.Run(o),
+                "connect" => ClaudeConfig.Connect(o.Root, _ => o.Force),
+                "disconnect" => ClaudeConfig.Disconnect(stopPrograms: o.Force),
                 "rex" => RexCommand.Run(o),
                 "index" => Indexer.Run(o),
                 "run" => Runner.Run(o),
@@ -61,19 +81,28 @@ internal static class Program
 
 internal sealed class Options
 {
-    public string Root = OperatingSystem.IsWindows() ? @"J:\Wav" : "";
+    public string Root = Installed.Here ? Installed.SavedRoot ?? "" : OperatingSystem.IsWindows() ? @"J:\Wav" : "";
     public string? Db;
     public List<string> Packs = [];
     public bool Force, Stage2, Redo, SelfTest;
-    public int Workers = 16;
+    public int Workers = 0;  // set by Parse
     public string Distro = "Ubuntu-26.04";
-    public string Backend = OperatingSystem.IsWindows() ? "wsl" : "native";
+    public string Backend = OperatingSystem.IsWindows() && !Installed.Here ? "wsl" : "native";
+    public string? Device;
     public string? Analyzer;
     public string? RexDll;
 
     public string DbPath => Db ?? Path.Combine(Root, "samples.db");
 
-    public static Options Parse(string[] a)
+    /// <summary>16 as tuned on the owner's PC, but no more than the processor and memory of a smaller one can take:
+    /// a worker holds up to about 0.5 GB, the models and Windows about 4 GB.</summary>
+    static int DefaultWorkers()
+    {
+        var gb = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 1e9;
+        return Math.Clamp(Math.Min(Environment.ProcessorCount, (int)((gb - 4) * 2)), 2, 16);
+    }
+
+    public static Options Parse(string[] a, bool needRoot = true)
     {
         var o = new Options();
         for (int i = 0; i < a.Length; i++)
@@ -95,12 +124,18 @@ internal sealed class Options
                     if (o.Backend is not ("wsl" or "native")) throw new ArgumentException("--backend must be wsl or native");
                     if (o.Backend == "wsl" && !OperatingSystem.IsWindows()) throw new ArgumentException("--backend wsl only exists on Windows");
                     break;
+                case "--device":
+                    o.Device = Next().ToLowerInvariant();
+                    if (o.Device is not ("nvidia" or "cpu")) throw new ArgumentException("--device must be nvidia or cpu");
+                    break;
                 case "--distro": o.Distro = Next(); break;
                 case "--analyzer": o.Analyzer = Next(); break;
                 case "--rex-dll": o.RexDll = Next(); break;
                 default: throw new ArgumentException($"unknown option '{a[i]}'");
             }
         }
+        if (o.Workers == 0) o.Workers = o.Backend == "wsl" ? 16 : DefaultWorkers();
+        if (!needRoot) return o;
         if (o.Root == "") throw new ArgumentException("add --root <the folder that holds your sample packs>");
         if (!Directory.Exists(o.Root)) throw new DirectoryNotFoundException($"library root not found: {o.Root}");
         foreach (var p in o.Packs)

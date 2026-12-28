@@ -13,8 +13,10 @@ internal static class Runner
         bool direct = o.Backend == "native";
         // Checked before any work, so a long run doesn't stop halfway.
         var native = direct ? NativeAnalyzer(o.Analyzer) : "";
+        if (direct && o.Stage2 && Installed.Here && !Installed.State.Stage2)
+            throw new InvalidOperationException("the models for genre, lyrics and MIDI are not installed: run SampleCompass setup --stage2 first");
         if (direct && o.Stage2 && !File.Exists(Path.Combine(native, ".venv", SitePackages, "basic_pitch", "__init__.py")))
-            throw new FileNotFoundException($"stage 2 is not set up: run {Setup} {(OperatingSystem.IsWindows() ? "-Stage2" : "--stage2")} first");
+            throw new FileNotFoundException($"stage 2 is not set up: run {SetupScript} {(OperatingSystem.IsWindows() ? "-Stage2" : "--stage2")} first");
 
         bool rex = RexCommand.Announce(o.RexDll);
         if (Library.EnumerateFiles(o.Root, o.Packs, [".rx2"]).Any())
@@ -58,7 +60,7 @@ internal static class Runner
 
     static readonly string[] Env = ["PYTHONUNBUFFERED=1", "HF_HUB_DISABLE_TELEMETRY=1", "TF_CPP_MIN_LOG_LEVEL=3"];
 
-    static readonly string Setup = OperatingSystem.IsWindows() ? @"scripts\setup-windows.ps1" : "scripts/setup-mac.sh";
+    static readonly string SetupScript = OperatingSystem.IsWindows() ? @"scripts\setup-windows.ps1" : "scripts/setup-mac.sh";
     static readonly string SitePackages = OperatingSystem.IsWindows() ? @"Lib\site-packages" : "lib/python3.14/site-packages";
 
     static string NativePython(string analyzer) => OperatingSystem.IsWindows()
@@ -73,7 +75,7 @@ internal static class Runner
             if (File.Exists(Path.Combine(d.FullName, "analyzer", "sa", "cli.py"))) dir = Path.Combine(d.FullName, "analyzer");
         if (dir is null) throw new DirectoryNotFoundException("analyzer folder not found: pass it with --analyzer");
         if (!File.Exists(NativePython(dir)))
-            throw new FileNotFoundException($"no Python environment in {dir}: run {Setup} first");
+            throw new FileNotFoundException(Installed.Here ? "run SampleCompass setup first" : $"no Python environment in {dir}: run {SetupScript} first");
         return dir;
     }
 
@@ -92,6 +94,7 @@ internal static class Runner
     {
         var psi = new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = cwd ?? "" };
         foreach (var a in cmd) psi.ArgumentList.Add(a);
+        if (Installed.Here) Installed.Isolate(psi.Environment);
         foreach (var e in Env) psi.Environment[e.Split('=')[0]] = e.Split('=')[1];
         using var p = Process.Start(psi)!;
         p.WaitForExit();

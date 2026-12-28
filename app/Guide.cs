@@ -1,0 +1,176 @@
+namespace SampleIndex;
+
+/// <summary>What the Start menu shortcut opens: questions instead of commands. First setup, the sample folder, a first
+/// analysis and the connection to Claude; after that a small menu.</summary>
+internal static class Guide
+{
+    static readonly string[] Audio = [".wav", ".wave", ".aif", ".aiff", ".aifc", ".rx2", ".mp3"];  // AUDIO_EXT in sa/pack.py
+
+    sealed class Closed : Exception;  // end of input: the window is being closed
+
+    public static int Run()
+    {
+        try
+        {
+            Console.Title = "SampleCompass";
+            Console.WriteLine("SampleCompass\n=============");
+            if (!Installed.State.Basic) Try(FirstStart);
+            while (true)
+            {
+                var root = Installed.SavedRoot;
+                var state = Installed.State;
+                Console.WriteLine($"""
+
+                    Sample folder: {root ?? "not chosen yet"}
+
+                      1  Analyze new sample packs
+                      2  Choose the sample folder
+                      3  Connect to Claude
+                      4  {(state.Stage2 && state.Basic ? "Check the installation" : state.Basic ? "Add genre, mood, instruments, lyrics and MIDI (about 2.5 GB)" : "Finish the setup")}
+                      0  Close
+                    """);
+                switch (Ask("Your choice:"))
+                {
+                    case "1": Try(Analyze); break;
+                    case "2": Try(() => ChooseFolder()); break;
+                    case "3": Try(Connect); break;
+                    case "4": Try(() => { if (state.Basic) RunSetup(true); else FirstStart(); }); break;
+                    case "0" or "q": return 0;
+                }
+            }
+        }
+        catch (Closed) { return 0; }
+    }
+
+    static void Try(Action a)
+    {
+        try { a(); }
+        catch (Exception e) when (e is not Closed) { Console.WriteLine($"\nThat didn't work: {e.Message}"); }
+    }
+
+    static string Ask(string question)
+    {
+        Console.Write($"{question} ");
+        return (Console.ReadLine() ?? throw new Closed()).Trim();
+    }
+
+    static bool Yes(string question, bool byDefault)
+    {
+        while (true)
+        {
+            var a = Ask($"{question} [{(byDefault ? "Y/n" : "y/N")}]").ToLowerInvariant();
+            if (a == "") return byDefault;
+            if (a is "y" or "yes") return true;
+            if (a is "n" or "no") return false;
+        }
+    }
+
+    static void FirstStart()
+    {
+        var (gpu, why) = Setup.Nvidia();
+        var device = gpu ? "nvidia" : "cpu";
+        Console.WriteLine($"""
+
+            Before the first use, SampleCompass downloads Python, PyTorch and the models that listen to your samples.
+            Everything goes into {Installed.Home}
+            and is removed again when you uninstall SampleCompass.
+
+            Graphics card: {why}.
+
+            The basic setup finds tempo, key, root note, loudness, category and tags. It needs about {Setup.NeededGb(device, false)} GB of disk space.
+            The full setup adds genre, mood, instruments, lyrics and MIDI. It needs about {Setup.NeededGb(device, true)} GB{(gpu ? "" : ", and that part of the\nanalysis is very slow without an NVIDIA card")}.
+
+            The models come from their authors and keep their own terms. The models for genre, mood, instruments and drums
+            are for non-commercial use only. The drum transcription comes from a project that states no licence.
+
+            """);
+        bool full = Yes("Full setup? (No = basic, you can add the rest later)", gpu);
+        if (!Yes("Start the download?", true)) return;
+        RunSetup(full);
+        if (ChooseFolder()) Analyze();
+        if (Installed.SavedRoot is not null && Yes("\nConnect SampleCompass to Claude now?", true)) Connect();
+    }
+
+    static void RunSetup(bool stage2) => Setup.Run(Options.Parse(stage2 ? ["--stage2"] : [], needRoot: false));
+
+    static bool ChooseFolder()
+    {
+        Console.WriteLine("""
+
+            Which folder holds your samples? Each pack must be a folder of its own directly inside it, like D:\Samples\<pack>\...
+            Your audio files are never changed. SampleCompass adds a metadata.json to each pack, and a folder _analysis and the
+            file samples.db next to the packs.
+            """);
+        while (true)
+        {
+            var a = Ask("Type the path, or drag the folder into this window (empty = not now):").Trim('"', '\'', ' ');
+            if (a == "") return false;
+            if (Problem(a) is { } problem) { Console.WriteLine(problem); continue; }
+            var root = Path.GetFullPath(a);
+            Console.WriteLine($"{Library.PackDirs(root).Count()} packs found.");
+            var loose = Directory.EnumerateFiles(root).Count(f => Audio.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase));
+            if (loose > 0) Console.WriteLine($"{loose} audio files are directly in this folder, not in a pack. They are left out.");
+            if (!Yes($"Use {root}?", true)) continue;
+            Installed.SavedRoot = root;
+            return true;
+        }
+    }
+
+    static string? Problem(string path)
+    {
+        if (!Path.IsPathFullyQualified(path)) return "Please give the full path, starting with the drive letter.";
+        path = Path.GetFullPath(path);
+        if (!Directory.Exists(path)) return "There is no such folder.";
+        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        string[] notThese = [Path.GetPathRoot(windows)!, windows, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)];
+        if (notThese.Contains(path.TrimEnd('\\') + (path.Length <= 3 ? "\\" : ""), StringComparer.OrdinalIgnoreCase))
+            return "That folder holds much more than samples. Please choose the folder with your packs.";
+        try
+        {
+            if (!Library.PackDirs(path).Any()) return "There are no folders in it. Each pack must be a folder of its own.";
+            var test = Path.Combine(path, $".samplecompass-{Guid.NewGuid():N}");
+            File.WriteAllText(test, "");
+            File.Delete(test);
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException) { return $"SampleCompass can't write there: {e.Message}"; }
+        return null;
+    }
+
+    static void Analyze()
+    {
+        if (!Installed.State.Basic) { Console.WriteLine("Finish the setup first."); return; }
+        if (Installed.SavedRoot is not { } root || !Directory.Exists(root))
+        {
+            if (Installed.SavedRoot is { } gone) Console.WriteLine($"{gone} is not there (is the drive connected?).");
+            if (!ChooseFolder()) return;
+            root = Installed.SavedRoot!;
+        }
+        var state = Installed.State;
+        var todo = Library.PackDirs(root).Where(d => !File.Exists(Path.Combine(d, "metadata.json"))).Select(d => Path.GetFileName(d)!).ToList();
+        List<string> args = ["--root", root];
+        Console.WriteLine($"\n{todo.Count} of {Library.PackDirs(root).Count()} packs are not analyzed yet.");
+        if (todo.Count > 1)
+        {
+            var a = Ask($"Analyze all of them, or first only \"{todo[0]}\" to see how long it takes? [all/one/no]").ToLowerInvariant();
+            if (a is "one" or "o") args.AddRange(["--pack", todo[0]]);
+            else if (a is not ("all" or "a")) return;
+        }
+        if (state.Stage2 && Yes(state.Device == "nvidia"
+                ? "Include genre, mood, instruments, lyrics and MIDI?"
+                : "Include genre, mood, instruments, lyrics and MIDI? That is very slow without an NVIDIA card.", state.Device == "nvidia"))
+            args.Add("--stage2");
+        Console.WriteLine("You can close this window at any time. Packs that are finished stay finished.\n");
+        var rc = Runner.Run(Options.Parse([.. args]));
+        Console.WriteLine(rc == 0 ? "\nDone. Your samples can be searched from Claude (choice 3 connects it)."
+                                  : "\nDone, but something failed: look for FAILED or \"exited with code\" above.");
+    }
+
+    static void Connect()
+    {
+        if (Installed.SavedRoot is not { } root) { Console.WriteLine("Choose the sample folder first."); return; }
+        if (!File.Exists(Path.Combine(root, "samples.db"))) Console.WriteLine("Nothing is analyzed yet, so Claude finds samples only after the first analysis.");
+        ClaudeConfig.Connect(root, q => Yes(q, false));
+        if (ClaudeConfig.ClaudeCode() is { } code && Yes("Claude Code is installed too. Connect it?", false)) ClaudeConfig.ConnectClaudeCode(code, root);
+    }
+}

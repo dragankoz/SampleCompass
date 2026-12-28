@@ -1,0 +1,118 @@
+# Builds the Windows installer and tries it on a machine without an NVIDIA card, the Visual C++ runtime, .NET, Python or Git
+# on its PATH: guided setup, both analysis stages on generated sounds, search, connection to Claude, uninstall.
+name: Windows installer
+on:
+  workflow_dispatch:
+  push:
+    paths: ["app/**", "analyzer/**", "installer/**", "scripts/fetch_*.py", "scripts/smoke_test.py", "native/essentia-helper/bin/**", ".github/workflows/windows.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Inno Setup
+        shell: pwsh
+        run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Build
+        shell: powershell
+        run: installer\build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SampleCompass-Setup
+          path: installer/output/*.exe
+          compression-level: 0
+          if-no-files-found: error
+
+  test:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: powershell
+    env:
+      # a space and a letter outside English, as in many Windows user names
+      APP: C:\Test Földer\SampleCompass
+      LIB: C:\lib
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: SampleCompass-Setup
+          path: setup
+      - name: Take away what a new Windows does not have
+        run: |
+          Get-ItemProperty HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*, HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\* |
+            Where-Object { $_.DisplayName -match 'Visual C\+\+.*Redistributable' -and $_.QuietUninstallString } |
+            ForEach-Object { $_.DisplayName; cmd /c "$($_.QuietUninstallString)" }
+          foreach ($f in Get-ChildItem C:\Windows\System32\* -Include msvcp140*.dll, vcruntime140*.dll, concrt140.dll) {
+            takeown /f $f.FullName | Out-Null; icacls $f.FullName /grant "*S-1-5-32-544:F" | Out-Null
+            Rename-Item $f.FullName "$($f.Name).away"
+          }
+          if (Test-Path C:\Windows\System32\msvcp140.dll) { throw "the Visual C++ runtime is still there" }
+          "PATH=C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Install
+        run: |
+          $exe = (Get-ChildItem setup\*.exe).FullName
+          "installer: {0:N0} MB" -f ((Get-Item $exe).Length / 1MB)
+          $p = Start-Process $exe "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$env:APP`" /LOG=setup.log" -Wait -PassThru
+          if ($p.ExitCode) { Get-Content setup.log -Tail 40; throw "installer exit code $($p.ExitCode)" }
+          "installed: {0:N0} MB" -f ((Get-ChildItem $env:APP -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
+      - name: Basic setup, asking for NVIDIA (must fall back to the processor)
+        run: |
+          & "$env:APP\SampleCompass.exe" setup --device nvidia
+          if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
+          $s = Get-Content "$env:APP\setup.json" -Raw | ConvertFrom-Json; $s
+          if ($s.Device -ne "cpu" -or -not $s.Basic) { throw "unexpected state" }
+          "disk after the basic setup: {0:N0} MB" -f ((Get-ChildItem $env:APP -Recurse -File -Force | Measure-Object Length -Sum).Sum / 1MB)
+          & "$env:APP\SampleCompass.exe" serve --selftest
+          if ($LASTEXITCODE) { throw "selftest" }
+      - name: Full setup
+        run: |
+          & "$env:APP\SampleCompass.exe" setup --stage2
+          if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
+          $all = Get-ChildItem $env:APP -Recurse -File -Force
+          "disk after the full setup: {0:N0} MB" -f (($all | Measure-Object Length -Sum).Sum / 1MB)
+          $long = $all | Sort-Object { $_.FullName.Length } | Select-Object -Last 3
+          $long | ForEach-Object { "$($_.FullName.Length - $env:APP.Length)  $($_.FullName)" }
+      - name: Guided window with typed answers
+        run: |
+          & "$env:APP\analyzer\.venv\Scripts\python.exe" scripts\smoke_test.py make $env:LIB
+          if ($LASTEXITCODE) { throw "test sounds" }
+          New-Item -ItemType Directory "$env:APPDATA\Claude" | Out-Null
+          '{"theme":"dark","mcpServers":{"other":{"command":"x.exe"}}}' | Set-Content "$env:APPDATA\Claude\claude_desktop_config.json"
+          # folder, use it, analyze all, with stage 2, connect, close
+          "2", "C:\Windows", $env:LIB, "y", "1", "all", "y", "3", "0" | & "$env:APP\SampleCompass.exe" guide
+          if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
+          $c = Get-Content "$env:APPDATA\Claude\claude_desktop_config.json" -Raw -Encoding utf8 | ConvertFrom-Json
+          $c | ConvertTo-Json -Depth 5
+          if ($c.theme -ne "dark" -or $c.mcpServers.other.command -ne "x.exe") { throw "other settings were lost" }
+          if ($c.mcpServers.'sample-library'.command -ne "$env:APP\SampleCompass.exe") { throw "not connected" }
+      - name: Check the results
+        run: |
+          & "$env:APP\analyzer\.venv\Scripts\python.exe" scripts\smoke_test.py check $env:LIB "$env:APP\SampleCompass.exe"
+          if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
+      - name: Install again over it (an update keeps the downloads)
+        run: |
+          $p = Start-Process (Get-ChildItem setup\*.exe).FullName "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait -PassThru
+          if ($p.ExitCode) { throw "installer exit code $($p.ExitCode)" }
+          $t = Get-Date
+          & "$env:APP\SampleCompass.exe" setup --stage2
+          if ($LASTEXITCODE -or ((Get-Date) - $t).TotalSeconds -gt 30) { throw "setup started over" }
+      - name: Uninstall
+        run: |
+          Start-Process "$env:APP\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait
+          Start-Sleep 5
+          if (Test-Path $env:APP) { Get-ChildItem $env:APP -Recurse | Select-Object -First 20 FullName; throw "files left behind" }
+          $c = Get-Content "$env:APPDATA\Claude\claude_desktop_config.json" -Raw | ConvertFrom-Json
+          if ($c.mcpServers.'sample-library') { throw "still connected to Claude" }
+          if (-not (Test-Path "$env:LIB\samples.db")) { throw "the results are gone" }
