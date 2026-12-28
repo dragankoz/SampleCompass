@@ -18,7 +18,13 @@ internal static class Runner
         if (Library.EnumerateFiles(o.Root, o.Packs, [".rx2"]).Any())
         {
             Console.WriteLine("== RX2 decoding");
-            RexCommand.Run(o);
+            if (File.Exists(o.RexDll)) RexCommand.Run(o);
+            else
+                Console.WriteLine($"""
+                    REX Shared Library not found ({o.RexDll}).
+                    RX2 files not decoded before are listed as errors; everything else is analyzed.
+                    Later: install the library, then run the affected packs again with --pack.
+                    """);
         }
 
         var analyzer = windows ? native : WslAnalyzer(o);

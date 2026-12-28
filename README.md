@@ -15,21 +15,105 @@ progress:** the aim is one program that installs on Windows and macOS without WS
 | `native/essentia-helper/` | C++: Essentia's algorithms as a small Windows program, because Essentia has no Python package there |
 | `scripts/setup-windows.ps1` | Sets up the analyzer to run directly on Windows |
 
-## State
+## Quick start
 
-- `run` with the analyzer in WSL works as before and is still the default.
-- `run --backend windows` runs stage 1 without WSL. New; compare it before relying on it.
-- Stage 2 (genre, lyrics, MIDI) still needs WSL. Nothing has been tried on macOS.
+| | Windows | macOS |
+|---|---|---|
+| Tempo, key, root note, loudness, sound category, tags (stage 1) | works, new | not yet |
+| Genre, lyrics, transcribed MIDI, instruments (stage 2) | needs WSL | not yet |
+| Searching from Claude | works | not yet |
 
-## Build
+There is no installer yet, so you build it from source.
+
+### Windows
+
+**Requirements**
+
+- 64-bit Windows 10 or 11
+- An NVIDIA graphics card with a current driver (analysis only; searching doesn't use it)
+- [Git](https://git-scm.com/downloads), the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) and
+  [uv](https://github.com/astral-sh/uv#installation), which also installs the right Python
+- Several GB of free disk space, mostly for PyTorch
+- The Claude desktop app or Claude Code, to search the library
+- Your samples in one folder, with each pack in its own folder directly under it, for example `D:\Samples\<pack>\...`.
+  WAV, AIFF, MP3 and RX2 are read.
+
+**Steps** (in PowerShell; replace `D:\Samples` with your folder)
 
 ```powershell
-cd app; dotnet publish -c Release -o bin\publish    # needs the .NET 11 SDK
-..\scripts\setup-windows.ps1                        # only for --backend windows; needs uv
-bin\publish\SampleCompass.exe run --backend windows --pack "Some Pack"
+git clone https://github.com/dragankoz/SampleCompass
+cd SampleCompass
+powershell -ExecutionPolicy Bypass -File scripts\setup-windows.ps1    # Python, PyTorch, helper programs
+
+cd app
+dotnet publish -c Release -o bin\publish
+bin\publish\SampleCompass.exe run --backend windows --root D:\Samples
 ```
 
-`models\clap-text\clap_text.onnx` (501 MB) is not in git; see `app/AGENTS.md`. Details for developers: [AGENTS.md](AGENTS.md).
+`run` analyzes every pack that has no results yet, then builds the index `D:\Samples\samples.db`. The first run also
+downloads the CLAP sound model. It never changes your audio: it adds a `metadata.json` to each pack and an `_analysis`
+folder next to the packs. Try it on a folder with one or two packs first. To add packs later, run the same command again.
+
+**Connect Claude Code** (still in the `app` folder)
+
+```powershell
+claude mcp add --scope user sample-library -- "$PWD\bin\publish\SampleCompass.exe" serve --root D:\Samples
+```
+
+For the Claude desktop app, add this to `%APPDATA%\Claude\claude_desktop_config.json` with your own paths, then restart it:
+
+```json
+{ "mcpServers": { "sample-library": {
+    "command": "C:\\path\\to\\SampleCompass\\app\\bin\\publish\\SampleCompass.exe",
+    "args": ["serve", "--root", "D:\\Samples"] } } }
+```
+
+Then ask Claude, for example, "Show me 124 BPM drum loops" or "Find bass one-shots in F".
+
+### macOS
+
+**SampleCompass does not run on a Mac yet, so there is nothing to install.** The Mac version is planned, and this is what
+it is expected to need:
+
+- A Mac with Apple Silicon and macOS 15 or later. PyTorch no longer supports Intel Macs.
+- The same tools as on Windows: Git, the .NET 11 SDK and uv. No WSL and no Essentia helper, because Essentia has a Mac package.
+
+Still to do: a Mac build of the program, Mac file paths, Apple's GPU instead of NVIDIA's, and RX2 decoding.
+
+### Optional downloads
+
+Everything above works without these.
+
+| Download | What it adds | Without it |
+|---|---|---|
+| REX Shared Library (Windows), by Reason Studios. It comes with some music programs. | RX2 files | RX2 files are listed as errors; the rest is analyzed |
+| CLAP text model (made on your PC, 501 MB, see below) | Finding sounds by description, such as "warm detuned analog pad" | Filters, text search and "sounds like this one" still work |
+| WSL2 with Ubuntu and the stage 2 environment ([how](analyzer/AGENTS.md#rebuilding-the-environments)) | Everything in the next four rows | Stage 1 results only |
+| - Discogs-EffNet and MTG-Jamendo [models](https://essentia.upf.edu/models.html) | Genre, mood and instruments; similarity by style | |
+| - MERT (downloads itself) | Similarity by musical content | |
+| - Whisper (downloads itself) | Lyrics, language and spoken words | |
+| - ADTOF (`python scripts/fetch_adtof.py`) | Drum MIDI and drum patterns | |
+
+Basic Pitch, for melody and chord MIDI, is part of the stage 2 environment.
+
+**REX library:** SampleCompass looks for it in `C:\Program Files\Common Files\Propellerhead Software\Rex\`; `--rex-dll PATH`
+points it elsewhere. Reason Studios' free [ReCycle](https://reasonstudios.com/recycle) also reads REX files, but whether it
+installs a library that SampleCompass can load is unconfirmed.
+
+**CLAP text model:** after a first `run`, from the repository folder. Then publish again, so the model is copied next to the program.
+
+```powershell
+cd analyzer
+uv run --with onnx --with onnxruntime python scripts\export_clap_text.py ..\app\models\clap-text
+```
+
+## State
+
+- Analysis in WSL works as before and is still the default: without `--backend windows`, `run` uses WSL.
+- `run --backend windows` runs stage 1 without WSL. It is new: check the results before relying on it.
+- Stage 2 still needs WSL. Nothing has been tried on macOS.
+
+Details for developers: [AGENTS.md](AGENTS.md).
 
 ## Licence
 
