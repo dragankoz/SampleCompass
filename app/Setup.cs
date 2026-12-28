@@ -152,6 +152,14 @@ internal static class Setup
         return 0;
     }
 
+    /// <summary>Starts every package and model once.</summary>
+    public static void Check()
+    {
+        Must(Python("test of the packages", "-c", PackageTest), "the installed packages don't work");
+        Must(Python("test of the models", "-m", "sa.ml.stage2", "--check"), "a model doesn't work");
+        Console.WriteLine("\nEverything works.");
+    }
+
     static void Step(string s) => Console.WriteLine($"\n== {s}");
 
     static void Must(int exitCode, string message)

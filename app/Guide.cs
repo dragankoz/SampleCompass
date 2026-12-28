@@ -37,7 +37,7 @@ internal static class Guide
                     case "1": Try(Analyze); break;
                     case "2": Try(() => ChooseFolder()); break;
                     case "3": Try(Connect); break;
-                    case "4": Try(() => { if (state.Basic) RunSetup(true); else FirstStart(); }); break;
+                    case "4": Try(() => { if (!state.Basic) FirstStart(); else { RunSetup(true); if (state.Stage2) Setup.Check(); } }); break;
                     case "5" when Mac:
                         bool gone = false;
                         Try(() => gone = Yes($"Remove SampleCompass and everything in {Installed.Home}? Your samples and their results stay.", false) && MacUninstall.Run() == 0);
@@ -181,8 +181,17 @@ internal static class Guide
             args.Add("--stage2");
         Console.WriteLine("You can close this window at any time. Packs that are finished stay finished.\n");
         var rc = Runner.Run(Options.Parse([.. args]));
-        Console.WriteLine(rc == 0 ? "\nDone. Your samples can be searched from Claude (choice 3 connects it)."
-                                  : "\nDone, but something failed: look for FAILED or \"exited with code\" above.");
+        Console.WriteLine(rc switch
+        {
+            0 => "\nDone. Your samples can be searched from Claude (choice 3 connects it).",
+            Runner.Incomplete => """
+
+                NOT QUITE DONE: this computer ran out of memory for some samples (the number is in the line INCOMPLETE above).
+                Everything else is finished and can be searched. To do the missed samples, close other programs and choose 1
+                again: finished samples are not done twice.
+                """,
+            _ => "\nDone, but something failed: look for FAILED or \"exited with code\" above.",
+        });
     }
 
     static void Connect()

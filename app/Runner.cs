@@ -29,6 +29,7 @@ internal static class Runner
         var analyzer = direct ? native : WslAnalyzer(o);
         var root = direct ? o.Root : Library.ToWsl(o.Root);
         int failures = 0;
+        bool incomplete = false;
 
         Console.WriteLine($"== analysis, stage 1, {(direct ? "on this computer" : "in WSL")}");
         var stage1 = new List<List<string>>();
@@ -38,9 +39,9 @@ internal static class Runner
         else
             stage1.Add(["library", "--root", root, "--workers", o.Workers.ToString(), .. o.Redo ? new[] { "--redo" } : []]);
         foreach (var c in stage1)
-            failures += direct
+            failures += (direct
                 ? Start(NativePython(analyzer), analyzer, ["-m", "sa.cli", .. c])
-                : Wsl(o.Distro, analyzer, [analyzer + "/.venv/bin/sa", .. c]);
+                : Wsl(o.Distro, analyzer, [analyzer + "/.venv/bin/sa", .. c])) == 0 ? 0 : 1;
 
         if (o.Stage2)
         {
@@ -48,15 +49,20 @@ internal static class Runner
             List<string> c = ["-m", "sa.ml.stage2", "--root", root];
             if (o.Redo) c.Add("--redo");
             if (o.Packs.Count > 0) { c.Add("--only"); c.AddRange(o.Packs); }
-            failures += direct
+            int rc2 = direct
                 ? Start(NativePython(analyzer), analyzer, c)
                 : Wsl(o.Distro, analyzer, [analyzer + "/.venv-s2/bin/python", .. c]);
+            incomplete = rc2 == Incomplete;
+            if (rc2 != 0 && !incomplete) failures++;
         }
 
         Console.WriteLine("== index");
         int rc = Indexer.Run(o);
-        return failures > 0 ? 2 : rc;
+        return failures > 0 ? 2 : rc != 0 ? rc : incomplete ? Incomplete : 0;
     }
+
+    /// <summary>Exit code of stage 2 and of 'run': everything ran, but memory ran out for some samples (INCOMPLETE in stage2.py).</summary>
+    public const int Incomplete = 3;
 
     static readonly string[] Env = ["PYTHONUNBUFFERED=1", "HF_HUB_DISABLE_TELEMETRY=1", "TF_CPP_MIN_LOG_LEVEL=3"];
 
@@ -102,9 +108,8 @@ internal static class Runner
         foreach (var e in Env) psi.Environment[e.Split('=')[0]] = e.Split('=')[1];
         using var p = Process.Start(psi)!;
         p.WaitForExit();
-        if (p.ExitCode == 0) return 0;
-        Console.Error.WriteLine($"analyzer exited with code {p.ExitCode}: {string.Join(' ', cmd)}");
-        return 1;
+        if (p.ExitCode is not (0 or Incomplete)) Console.Error.WriteLine($"analyzer exited with code {p.ExitCode}: {string.Join(' ', cmd)}");
+        return p.ExitCode;
     }
 
     static string Capture(string distro, params string[] cmd)
