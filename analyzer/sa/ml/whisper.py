@@ -7,6 +7,7 @@ Licence: MIT.
 
 from __future__ import annotations
 
+import functools
 import math
 import re
 import zlib
@@ -43,6 +44,26 @@ def _clean(text: str) -> str:
     return re.sub(r"\s+", " ", t).strip()
 
 
+def encode_once(encoder) -> None:
+    """generate() runs the encoder twice on the same input: to detect the language, then to transcribe. On a processor
+    that is most of the time, so keep the last output and return it when the input is identical."""
+    run, last = encoder.forward, {}
+
+    @functools.wraps(run)  # generate() reads the signature
+    def forward(input_features=None, *args, **kwargs):
+        x = last.get("input")
+        if x is None or input_features is None or args or x.shape != input_features.shape or not torch.equal(x, input_features):
+            last.clear()  # free the old one first
+            out = run(input_features, *args, **kwargs)
+            if input_features is None or args:
+                return out
+            last.update(input=input_features, output=out)
+        return last["output"]
+
+    encoder.forward = forward
+    encoder.forget = last.clear
+
+
 class Whisper:
     def __init__(self, device: str = "cuda", model_id: str = MODEL_ID):
         from transformers import WhisperForConditionalGeneration, WhisperProcessor
@@ -56,6 +77,7 @@ class Whisper:
         except TypeError:
             self.model = WhisperForConditionalGeneration.from_pretrained(model_id, torch_dtype=self.dtype)
         self.model.to(device).eval()
+        encode_once(self.model.get_encoder())
         self.model.generation_config.max_length = None  # we set max_new_tokens; avoids a warning per batch
         self.special = set(self.proc.tokenizer.all_special_ids)
         l2i = getattr(self.model.generation_config, "lang_to_id", None) or {}
@@ -70,6 +92,7 @@ class Whisper:
                                             return_tensors="pt").input_features.to(self.device, self.dtype)
         out = self.model.generate(feats, task="transcribe", return_dict_in_generate=True, output_scores=True,
                                   max_new_tokens=max_new_tokens)
+        self.model.get_encoder().forget()
         scores = self.model.compute_transition_scores(out.sequences, out.scores, normalize_logits=True).float().cpu().numpy()
         seqs = out.sequences.cpu().numpy()
         gen = seqs[:, -scores.shape[1]:]

@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 PACK = "Memory Test"
-VOCALS = 40  # Whisper takes about 10 s for each on a processor
+VOCALS = 16  # Whisper takes 10 to 30 s for each on a processor
 
 
 def make(root: Path, count: int) -> None:
