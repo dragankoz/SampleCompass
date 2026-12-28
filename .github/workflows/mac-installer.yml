@@ -21,7 +21,7 @@ jobs:
         with:
           dotnet-version: 11.0.x
       - name: Install uv
-        run: brew install uv
+        run: pipx install uv==0.14.0  # Homebrew has no ready-made uv for Intel Macs and would compile it
       - name: Build
         run: installer/build-mac.sh
       - uses: actions/upload-artifact@v4
