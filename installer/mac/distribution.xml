@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
     <title>SampleCompass {VERSION}</title>
+    <background file="background-light.png" alignment="bottomleft" scaling="none"/>
+    <background-darkAqua file="background-dark.png" alignment="bottomleft" scaling="none"/>
     <license file="LICENSE.txt" mime-type="text/plain"/>
     <conclusion file="conclusion.txt" mime-type="text/plain"/>
     <!-- Only for the current user, in the home folder: no administrator password. -->

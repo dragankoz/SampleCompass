@@ -109,6 +109,9 @@ jobs:
           $t = Get-Date
           & "$env:APP\SampleCompass.exe" setup --stage2
           if ($LASTEXITCODE -or ((Get-Date) - $t).TotalSeconds -gt 30) { throw "setup started over" }
+          "4", "0" | Set-Content answers.txt -Encoding ascii
+          cmd /c "`"$env:APP\SampleCompass.exe`" guide < answers.txt" | Tee-Object -Variable out
+          if ($LASTEXITCODE -or -not ($out -match "Everything works") -or -not ($out -match "RX2 support: no")) { throw "the check of the installation" }
       - name: Uninstall
         run: |
           Start-Process "$env:APP\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait
@@ -119,7 +122,7 @@ jobs:
           if (-not (Test-Path "$env:LIB\samples.db")) { throw "the results are gone" }
 
   memory:
-    # A larger pack on the processor, with the memory a small PC or Windows Sandbox has left
+    # A larger pack on the processor, with the memory a small PC has left; Windows Sandbox had 6.4 GB by default
     needs: build
     runs-on: windows-2025
     timeout-minutes: 90
@@ -146,10 +149,13 @@ jobs:
         run: |
           & $env:PY scripts\memory_test.py make $env:LIB 200
           if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
-      - name: Analyze with 8 GB
-        run: |
-          & $env:PY scripts\memory_test.py limit 8 "$env:APP\SampleCompass.exe" run --root $env:LIB --stage2
+          & $env:PY scripts\memory_test.py rx2 $env:LIB make
           if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
+      - name: Analyze with 6 GB
+        run: |
+          & $env:PY scripts\memory_test.py limit 6 "$env:APP\SampleCompass.exe" run --root $env:LIB --stage2 | Tee-Object -Variable out
+          if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
+          if (-not ($out -match "NOT ANALYZED: 3 RX2 files")) { throw "the skipped RX2 files are not mentioned" }
       - name: Check
         run: |
           & $env:PY scripts\memory_test.py check $env:LIB
@@ -159,20 +165,32 @@ jobs:
           foreach ($how in "new", "old") {
             & $env:PY scripts\memory_test.py forget $env:LIB $how
             if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
-            & $env:PY scripts\memory_test.py limit 8 "$env:APP\SampleCompass.exe" run --root $env:LIB --stage2
+            & $env:PY scripts\memory_test.py limit 6 "$env:APP\SampleCompass.exe" run --root $env:LIB --stage2
             if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
             & $env:PY scripts\memory_test.py check $env:LIB
             if ($LASTEXITCODE) { throw "samples were missed" }
           }
+      - name: RX2 files that can be read later must be added without doing the rest of the pack again
+        run: |
+          & $env:PY scripts\memory_test.py rx2 $env:LIB decode
+          & "$env:APP\SampleCompass.exe" run --root $env:LIB --stage2
+          if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
+          & $env:PY scripts\memory_test.py rx2 $env:LIB check
+          if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
+      - name: Too little memory for a full batch must lead to a new process with a smaller one
+        run: |
+          & $env:PY scripts\memory_test.py forget $env:LIB new
+          & $env:PY scripts\memory_test.py limit 4.7 "$env:APP\SampleCompass.exe" run --root $env:LIB --stage2 | Tee-Object -Variable out
+          if ($LASTEXITCODE -notin 0, 3) { throw "exit code $LASTEXITCODE" }
+          if (-not ($out -match "trying again with|going on in a new process")) { throw "it didn't start again" }
       - name: Far too little memory must be reported, and a later run must finish the work
         run: |
           & $env:PY scripts\memory_test.py forget $env:LIB new
           & $env:PY scripts\memory_test.py limit 3 "$env:APP\SampleCompass.exe" run --root $env:LIB --stage2
-          # 3: noted as missed. 2: Python itself crashed, which some libraries do when memory runs out.
-          if ($LASTEXITCODE -notin 2, 3) { throw "exit code $LASTEXITCODE, expected 2 or 3" }
+          if ($LASTEXITCODE -ne 3) { throw "exit code $LASTEXITCODE, expected 3" }
           & $env:PY scripts\memory_test.py check $env:LIB
           if (-not $LASTEXITCODE) { throw "nothing was missed, so this tested nothing" }
-          & $env:PY scripts\memory_test.py limit 8 "$env:APP\SampleCompass.exe" run --root $env:LIB --stage2
+          & $env:PY scripts\memory_test.py limit 6 "$env:APP\SampleCompass.exe" run --root $env:LIB --stage2
           if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
           & $env:PY scripts\memory_test.py check $env:LIB
           if ($LASTEXITCODE) { throw "samples were missed" }

@@ -40,7 +40,8 @@ chmod 755 "$payload/tools/uv"
 
 # The app: only a door to the program. Its files never change after the installation, so macOS keeps accepting it.
 app="$work/apps/SampleCompass.app"
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp installer/mac/SampleCompass.icns "$app/Contents/Resources/"
 sed "s/{VERSION}/$version/" installer/mac/Info.plist > "$app/Contents/Info.plist"
 clang -Os -Wall -Werror -arch arm64 -mmacosx-version-min=15.0 -o "$app/Contents/MacOS/SampleCompass" installer/mac/launcher.c
 codesign --force --sign - "$app"
@@ -60,7 +61,7 @@ pkgbuild --root "$payload" --install-location "/Library/Application Support/Samp
 
 mkdir "$work/resources"
 cp LICENSE "$work/resources/LICENSE.txt"
-cp installer/mac/conclusion.txt "$work/resources/"
+cp installer/mac/conclusion.txt installer/mac/background-*.png "$work/resources/"
 sed "s/{VERSION}/$version/g" installer/mac/distribution.xml > "$work/distribution.xml"
 productbuild --distribution "$work/distribution.xml" --package-path "$work" --resources "$work/resources" \
     "installer/output/SampleCompass-$version-mac.pkg"

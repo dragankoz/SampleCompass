@@ -50,7 +50,7 @@ internal static class Runner
             if (o.Redo) c.Add("--redo");
             if (o.Packs.Count > 0) { c.Add("--only"); c.AddRange(o.Packs); }
             int rc2 = direct
-                ? Start(NativePython(analyzer), analyzer, c)
+                ? Stage2Here(NativePython(analyzer), analyzer, c)
                 : Wsl(o.Distro, analyzer, [analyzer + "/.venv-s2/bin/python", .. c]);
             incomplete = rc2 == Incomplete;
             if (rc2 != 0 && !incomplete) failures++;
@@ -58,11 +58,53 @@ internal static class Runner
 
         Console.WriteLine("== index");
         int rc = Indexer.Run(o);
+        if (!rex && RexCommand.NotDecoded(o) is > 0 and var n)
+            Console.WriteLine($"\nNOT ANALYZED: {n} RX2 files, {RexCommand.WhyNot}");
         return failures > 0 ? 2 : rc != 0 ? rc : incomplete ? Incomplete : 0;
     }
 
     /// <summary>Exit code of stage 2 and of 'run': everything ran, but memory ran out for some samples (INCOMPLETE in stage2.py).</summary>
     public const int Incomplete = 3;
+
+    // Exit codes of stage2.py besides Incomplete
+    const int LyricsLeft = 5, SmallerBatch = 6, StartAgain = 7, LyricsLeftFailed = 8;
+
+    /// <summary>This computer's RAM in GB.</summary>
+    public static double RamGb => GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 1e9;
+
+    /// <summary>What to tell someone whose computer probably can't run lyrics detection; null if it has enough memory or an
+    /// NVIDIA card does it. An 8 GB computer reports a little under 8.</summary>
+    public static string? TooSmallForLyrics(string? device) => device == "nvidia" || RamGb >= 7 ? null :
+        $"This computer has {RamGb:0.#} GB of memory. Lyrics detection needs a computer with about 8 GB and may not work here. Everything else does.";
+
+    /// <summary>
+    /// Stage 2 on this computer. Without an NVIDIA card, lyrics detection (Whisper) runs in a process of its own after the
+    /// other models, so that it has all the memory, and in a new one each time memory runs out: only a new process gets
+    /// all memory back. Results are saved in between, so each goes on where the last one stopped.
+    /// </summary>
+    static int Stage2Here(string python, string analyzer, List<string> c)
+    {
+        int rc = Start(python, analyzer, [.. c, "--lyrics", "later"]);
+        if (rc is not (LyricsLeft or LyricsLeftFailed)) return rc;
+        bool failed = rc == LyricsLeftFailed;
+        Console.WriteLine("== lyrics and speech, the slowest part without an NVIDIA card");
+        if (TooSmallForLyrics(null) is { } warning) Console.WriteLine(warning);
+        c = c.Where(a => a != "--redo").ToList();
+        for (int batch = 4; ;)
+        {
+            rc = Start(python, analyzer, [.. c, "--lyrics", "now", "--whisper-batch", batch.ToString()]);
+            if (rc is 0 or 1 or Incomplete) return failed ? 1 : rc;
+            if (rc == StartAgain) { Console.WriteLine("Memory ran out; going on in a new process."); continue; }
+            // SmallerBatch, or a crash: some libraries end Python instead of reporting that memory ran out.
+            if (batch == 1)
+            {
+                Console.WriteLine("INCOMPLETE: not enough memory for lyrics detection. The next run does only that again.");
+                return failed ? 1 : Incomplete;
+            }
+            batch /= 2;
+            Console.WriteLine($"Not enough memory; trying again with {batch} at a time.");
+        }
+    }
 
     static readonly string[] Env = ["PYTHONUNBUFFERED=1", "HF_HUB_DISABLE_TELEMETRY=1", "TF_CPP_MIN_LOG_LEVEL=3"];
 
@@ -108,7 +150,7 @@ internal static class Runner
         foreach (var e in Env) psi.Environment[e.Split('=')[0]] = e.Split('=')[1];
         using var p = Process.Start(psi)!;
         p.WaitForExit();
-        if (p.ExitCode is not (0 or Incomplete)) Console.Error.WriteLine($"analyzer exited with code {p.ExitCode}: {string.Join(' ', cmd)}");
+        if (p.ExitCode is not (0 or Incomplete or LyricsLeft or SmallerBatch or StartAgain or LyricsLeftFailed)) Console.Error.WriteLine($"analyzer exited with code {p.ExitCode}: {string.Join(' ', cmd)}");
         return p.ExitCode;
     }
 

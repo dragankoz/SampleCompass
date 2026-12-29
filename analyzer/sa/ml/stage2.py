@@ -75,7 +75,13 @@ DRUM_PACK_SHARE = 0.8
 WHISPER_BATCH = 32
 WHISPER_BATCH_CPU = 4  # 32 in full precision needed over 6 GB on top of the model's 3
 WHISPER_MAX_S = 30.0
-INCOMPLETE = 3  # exit code: every pack is done, but some samples were missed because memory ran out
+# Exit codes for app/Runner.cs. Memory that ran out is only really free again in a new process, so without an NVIDIA card
+# Runner starts lyrics detection separately (--lyrics later, then --lyrics now) and again when it asks for that.
+INCOMPLETE = 3  # every pack is done, but some samples were missed because memory ran out
+LYRICS_LEFT = 5  # --lyrics later: everything else is done
+SMALLER_BATCH = 6  # --lyrics now: not even one batch fitted
+START_AGAIN = 7  # --lyrics now: memory ran out after some batches
+LYRICS_LEFT_FAILED = 8  # like LYRICS_LEFT, but a pack failed
 # Singing vs speech. The word thresholds above also pass clear singing in vocal packs whose category CLAP got wrong
 # (it called them lead, guitar or clap). CLAP's zero-shot singing-vs-speaking probability on the stored stage-1
 # embedding tells them apart: on the 1,181 samples the first full redo relabeled spoken, >= 0.5 caught 135 of 138
@@ -142,12 +148,16 @@ def to_retry(data: dict) -> dict[str, set[str]]:
     return todo
 
 
+class Restart(Exception):
+    """Lyrics detection needs a new process; the argument is the exit code. What it did so far is saved."""
+
+
 class ModelLoadError(RuntimeError):
     """A model could not be loaded: the pack must not count as finished, or later runs would skip it."""
 
 
 class Stage2:
-    def __init__(self, root: Path, device: str | None = None):
+    def __init__(self, root: Path, device: str | None = None, lyrics: str | None = None, whisper_batch: int | None = None):
         self.root = root
         self.analysis = root / ANALYSIS_DIR
         self.device = device or torch_device()
@@ -157,6 +167,9 @@ class Stage2:
         self._sing_text = None  # (prompt embeddings, logit scale), made on first use
         self._pack = ""
         self.missed = 0  # samples of all packs that a model missed for lack of memory
+        self.lyrics = lyrics if self.device != "cuda" else None  # "later", "now" or None: in this process, after each pack
+        self.whisper_batch = whisper_batch or (WHISPER_BATCH if self.device == "cuda" else WHISPER_BATCH_CPU)
+        self.left = 0  # samples that wait for lyrics detection (--lyrics later)
         self._clap = None  # this pack's stage-1 CLAP vectors, loaded on first use
 
     def model(self, name: str):
@@ -248,6 +261,9 @@ class Stage2:
             if not again:
                 log(f"{pack_dir.name}: stage 2 already done, skipping")
                 return None
+            if self.lyrics == "later" and all(models == {"whisper"} for models in again.values()):
+                self.left += len(again)
+                return None
         everything = [r for r in data["samples"] if not r.get("error") and "metadata" in r]
         recs = everything if again is None else [r for r in everything if r["id"] in again]
         for r in recs:
@@ -318,6 +334,11 @@ class Stage2:
             for r, *_ in self._wq:
                 r["stage2_missing"] = sorted({*r.get("stage2_missing", []), "whisper"})
             save()
+        if self.lyrics == "later" and self._wq:
+            self.left += len(self._wq)
+            log(f"{pack_dir.name}: done except lyrics, {time.time() - t0:.0f}s; {len(self._wq)} samples wait for lyrics detection"
+                f"  time: {', '.join(f'{k} {n:.0f}s' for k, n in self.timing.items())}")
+            return data
         self._whisper_flush(counts, failures, save)
         self._log_memory("after Whisper", always=True)
         self._stop_if_model_failed()
@@ -439,32 +460,42 @@ class Stage2:
                 missed("whisper", [x[0] for x in todo], e)
                 self._load_error = None
             return
-        size = WHISPER_BATCH if self.device == "cuda" else WHISPER_BATCH_CPU
+        size = self.whisper_batch
         last = saved = t0
         i = 0
         while i < len(todo):
             batch = todo[i:i + size]
-            longest = max(s for _, s, _, _ in batch)
-            problem = None
+            longest = max(x for _, x, _, _ in batch)
+            problem, no_memory = "", False
             try:
                 # ~4 tokens per second of singing is plenty; longer output is a repeat loop.
                 res = w.transcribe([self._clip16(r) for r, _, _, _ in batch], max_new_tokens=min(96, int(16 + 5 * longest)))
             except Exception as e:  # noqa: BLE001
-                problem = e.with_traceback(None)  # the traceback would keep the batch in memory
-            if problem is not None and out_of_memory(problem) and size > 1:
-                size = max(1, len(batch) // 2)
+                # Only the text: the exception itself would keep the batch in memory.
+                problem, no_memory = f"{type(e).__name__}: {str(e).splitlines()[0] if str(e) else ''}"[:300], out_of_memory(e)
+            if no_memory:
                 self._free_memory()
-                log(f"  not enough memory for Whisper; going on with {size} at a time")
-                continue
+                if self.lyrics == "now" and (i or size > 1):
+                    self._log_memory("when it ran out", always=True)
+                    save()  # the samples from here on are still noted as missing
+                    raise Restart(START_AGAIN if i else SMALLER_BATCH)
+                if size > 1:
+                    size = max(1, len(batch) // 2)
+                    log(f"  not enough memory for Whisper; going on with {size} at a time")
+                    continue
+                failures["whisper"] += len(todo) - i
+                log(f"  not enough memory for Whisper, even for one sample at a time: {len(todo) - i} samples missed ({problem})")
+                break  # they are still noted as missing
             i += len(batch)
             for r, *_ in batch:
                 left = [m for m in r.pop("stage2_missing", []) if m != "whisper"]
                 if left:
                     r["stage2_missing"] = left
-            if problem is not None:
+                if problem:
+                    r.setdefault("stage2_errors", []).append(f"whisper: {problem}")
+            if problem:
                 failures["whisper"] += len(batch)
-                missed("whisper", [x[0] for x in batch], problem)
-                log(f"  Whisper batch failed: {type(problem).__name__}: {problem}")
+                log(f"  Whisper batch failed: {problem}")
                 continue
             if time.time() - last > 60:
                 last = time.time()
@@ -729,6 +760,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--only", nargs="*", help="pack folder names")
     ap.add_argument("--redo", action="store_true")
     ap.add_argument("--check", action="store_true", help="only load every model once (downloads missing ones)")
+    ap.add_argument("--lyrics", choices=["later", "now"], help="for app/Runner.cs: leave lyrics detection to another process, "
+                    "or be that process (see the exit codes at the top); no effect with an NVIDIA card")
+    ap.add_argument("--whisper-batch", type=int, help="samples Whisper takes at a time")
     ap.add_argument("--from", dest="start", metavar="PACK", help="resume: skip the packs sorted before this one")
     a = ap.parse_args(argv)
     root = long_path(a.root)
@@ -749,7 +783,7 @@ def main(argv: list[str] | None = None) -> int:
     if missing:
         print(f"Essentia models are missing ({', '.join(missing)}): run scripts/fetch_essentia_models.py first", file=sys.stderr)
         return 1
-    s2 = Stage2(root)
+    s2 = Stage2(root, lyrics=a.lyrics, whisper_batch=a.whisper_batch)
     if a.check:
         bad = 0
         for name in MODELS:
@@ -767,12 +801,16 @@ def main(argv: list[str] | None = None) -> int:
         log(f"[{i}/{len(packs)}] {d.name}")
         try:
             s2.run(d, redo=a.redo)
+        except Restart as e:
+            return e.args[0]
         except Exception as e:  # noqa: BLE001
             failed += 1
             log(f"  FAILED: {type(e).__name__}: {e}")
     log(f"stage 2 done in {(time.time() - t0) / 3600:.2f} h, {failed} packs failed")
     if s2.missed:
         log(f"INCOMPLETE: not enough memory to finish {s2.missed} samples. The next run does only those again.")
+    if s2.left:
+        return LYRICS_LEFT_FAILED if failed else LYRICS_LEFT
     return 1 if failed else INCOMPLETE if s2.missed else 0
 
 

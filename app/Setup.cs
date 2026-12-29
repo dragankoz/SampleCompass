@@ -157,7 +157,8 @@ internal static class Setup
     {
         Must(Python("test of the packages", "-c", PackageTest), "the installed packages don't work");
         Must(Python("test of the models", "-m", "sa.ml.stage2", "--check"), "a model doesn't work");
-        Console.WriteLine("\nEverything works.");
+        Console.WriteLine("\nEverything works.\n");
+        RexCommand.Announce(null);
     }
 
     static void Step(string s) => Console.WriteLine($"\n== {s}");

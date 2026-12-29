@@ -28,6 +28,8 @@ ANALYSIS_DIR = "_analysis"
 OLD_META = "meta.json"
 NEW_META = "metadata.json"
 SCHEMA = "sample-analyzer/1"
+NOT_DECODED = "RX2 not decoded"  # start of the error of RX2 files met without the REX library; also in app/Rex.cs
+STAGE2_MODELS = ["adtof", "basic_pitch", "effnet", "mert", "whisper"]
 
 ABOUT = (
     "One entry per sample file below this pack folder. 'path' is relative to the library root and has no drive "
@@ -292,7 +294,7 @@ class PackRunner:
         if rex.get("error"):
             return None, None, f"RX2 decode failed: {rex['error']}"
         if not wav.exists():
-            return None, None, "RX2 not decoded: it needs the REX library (SampleCompass run says how to get it)"
+            return None, None, f"{NOT_DECODED}: it needs the REX library (SampleCompass run says how to get it)"
         return str(wav), rex, None
 
     def run(self, pack_dir: Path, delete_old_meta: bool = True) -> dict:
@@ -300,7 +302,7 @@ class PackRunner:
         pack_dir = pack_dir.resolve()
         files = discover(pack_dir)
         log(f"{pack_dir.name}: {len(files)} audio files")
-        jobs, recs, not_audio = [], [], []
+        jobs, recs = [], []
         for f in files:
             rel = rel_win(f, self.root)
             audio, rex, err = self._rex_inputs(f)
@@ -309,28 +311,8 @@ class PackRunner:
                 continue
             jobs.append((str(f), rel, audio, rex))
 
-        clips: list[tuple[dict, np.ndarray]] = []
-        emb: dict[str, np.ndarray] = {}
-        done = 0
-        pool = self._get_pool()
-        for rec in pool.imap_unordered(_job, jobs, chunksize=1):
-            done += 1
-            clip = rec.pop("_clap_clip", None)
-            if clip is not None:
-                clips.append((rec, clip))
-            (not_audio if "not_audio" in rec else recs).append(rec)
-            if len(clips) >= 48:
-                self._clap_batch(clips, emb)
-                clips = []
-            if done % 200 == 0 or done == len(jobs):
-                el = time.time() - t0
-                log(f"  {done}/{len(jobs)} files  {done / el:.1f} files/s")
-        if clips:
-            self._clap_batch(clips, emb)
-        for r in recs:
-            if not r.get("error") and "metadata" in r and "category" not in r["metadata"]:
-                decide_category(r, None)
-
+        new, not_audio, emb = self._analyze(jobs, t0)
+        recs += new
         if not_audio:
             not_audio.sort(key=lambda r: r["path"].lower())
             kinds = Counter(r["not_audio"] for r in not_audio)
@@ -373,6 +355,91 @@ class PackRunner:
         log(f"{pack_dir.name}: wrote {out.name} ({out.stat().st_size / 1e6:.1f} MB), {len(review)} review items, "
             f"{'deleted old meta.json, ' if removed else ''}{time.time() - t0:.0f}s")
         return data
+
+    def _analyze(self, jobs: list[tuple], t0: float) -> tuple[list[dict], list[dict], dict[str, np.ndarray]]:
+        """The records of these files, those that are not audio, and the CLAP embeddings."""
+        recs, not_audio = [], []
+        clips: list[tuple[dict, np.ndarray]] = []
+        emb: dict[str, np.ndarray] = {}
+        done = 0
+        pool = self._get_pool()
+        for rec in pool.imap_unordered(_job, jobs, chunksize=1):
+            done += 1
+            clip = rec.pop("_clap_clip", None)
+            if clip is not None:
+                clips.append((rec, clip))
+            (not_audio if "not_audio" in rec else recs).append(rec)
+            if len(clips) >= 48:
+                self._clap_batch(clips, emb)
+                clips = []
+            if done % 200 == 0 or done == len(jobs):
+                el = time.time() - t0
+                log(f"  {done}/{len(jobs)} files  {done / el:.1f} files/s")
+        if clips:
+            self._clap_batch(clips, emb)
+        for r in recs:
+            if not r.get("error") and "metadata" in r and "category" not in r["metadata"]:
+                decide_category(r, None)
+        return recs, not_audio, emb
+
+    def add_rx2(self, pack_dir: Path) -> int:
+        """Analyze the RX2 files of a finished pack that could not be read before the REX library was installed, and leave
+        its other samples as they are. Stage 2 then does only the new ones (stage2_missing). Returns how many were added."""
+        t0 = time.time()
+        pack_dir = pack_dir.resolve()
+        out = pack_dir / NEW_META
+        if not (self.analysis / "rex" / pack_dir.name).is_dir():
+            return 0
+        text = out.read_text(encoding="utf-8")
+        if NOT_DECODED not in text:
+            return 0
+        data = json.loads(text)
+        jobs = []
+        for r in data["samples"]:
+            if (r.get("error") or "").startswith(NOT_DECODED):
+                f = self.root / r["path"].replace("\\", "/")
+                audio, rex, err = self._rex_inputs(f)
+                if err:  # perhaps the library can't read this file: then say that instead
+                    r["error"] = err
+                elif f.exists():
+                    jobs.append((str(f), r["path"], audio, rex))
+        if not jobs:
+            if NOT_DECODED not in json.dumps(data["samples"]):
+                write_json_atomic(out, data)
+            return 0
+        log(f"{pack_dir.name}: {len(jobs)} RX2 files that could not be read before")
+        new, not_audio, emb = self._analyze(jobs, t0)
+        done = {job[1] for job in jobs}
+        ids = {r["id"] for r in new}
+        recs = [r for r in data["samples"] if r["path"] not in done] + new  # the old ones first: they keep their MIDI files
+        emb = {**self._read_embeddings(pack_dir.name, "clap"), **emb}
+        find_duplicates(recs, emb)
+        links = link_midi(discover(pack_dir, MIDI_EXT), recs, self.root)
+        apply_midi_links(recs, [x for x in links if x["sample_id"] in ids])
+        recs.sort(key=lambda r: r["path"].lower())
+        for r in new:
+            r.pop("_name_category", None)
+            r.pop("_clap_window_s", None)
+            if 2 in data["stages_completed"] and not r.get("error"):
+                r["stage2_missing"] = list(STAGE2_MODELS)
+        stage2 = data["summary"].get("stage2")
+        data["summary"] = summarize(recs)
+        if stage2:
+            data["summary"]["stage2"] = stage2
+        data["samples"], data["midi_files"] = recs, links
+        data["not_audio"] = sorted([*data.get("not_audio", []), *not_audio], key=lambda r: r["path"].lower())
+        data["review_queue"] = [{"id": r["id"], "path": r["path"], **item} for r in recs for item in r.get("review", [])]
+        self._write_embeddings(pack_dir.name, "clap", recs, emb)
+        write_json_atomic(out, data)
+        log(f"{pack_dir.name}: added {len(new)} RX2 files, {time.time() - t0:.0f}s")
+        return len(new)
+
+    def _read_embeddings(self, pack: str, model: str) -> dict[str, np.ndarray]:
+        d = self.analysis / "embeddings" / pack
+        if not (d / f"{model}.npy").exists():
+            return {}
+        ids = json.loads((d / f"{model}.ids.json").read_text(encoding="utf-8"))["ids"]
+        return dict(zip(ids, np.load(d / f"{model}.npy")))
 
     def _clap_batch(self, clips: list[tuple[dict, np.ndarray]], emb: dict[str, np.ndarray]) -> None:
         recs = [r for r, _ in clips]

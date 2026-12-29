@@ -101,7 +101,7 @@ internal sealed class Options
     /// a worker holds up to about 0.5 GB, the models and Windows about 4 GB.</summary>
     static int DefaultWorkers()
     {
-        var gb = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 1e9;
+        var gb = Runner.RamGb;
         return Math.Clamp(Math.Min(Environment.ProcessorCount, (int)((gb - 4) * 2)), 2, 16);
     }
 
