@@ -107,6 +107,12 @@ jobs:
           sleep 3
           perl -e 'alarm 20; exec @ARGV' osascript -e 'tell application "Terminal" to get contents of window 1' || true
           pkill -f "SampleCompass/SampleCompass"
+      - name: First window, closed without a setup
+        run: |
+          printf '%s\n' n n 0 | "$APP/SampleCompass" guide | tee first.txt
+          grep -x "SampleCompass $(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' app/SampleCompass.csproj)" first.txt
+          grep "slow on a Mac" first.txt
+          if grep "[{}]" first.txt; then echo "a text was not filled in"; exit 1; fi
       - name: Basic setup
         run: |
           time "$APP/SampleCompass" setup
@@ -141,7 +147,6 @@ jobs:
           rm "$LIB/Test Drums/Loops/beat loop 100 bpm.aif"
           printf '%s\n' 1 y 5 'Test\ Drums ' y 0 > answers.txt; cat answers.txt
           "$APP/SampleCompass" guide < answers.txt 2>&1 | grep -v "Loading weights" | tee update.txt
-          grep -x "SampleCompass $(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' app/SampleCompass.csproj)" update.txt
           grep "Test Drums: 1 new, 0 changed, 1 removed files" update.txt
           "$APP/analyzer/.venv/bin/python" - <<'PY'
           import json, os

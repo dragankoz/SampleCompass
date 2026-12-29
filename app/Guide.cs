@@ -90,7 +90,7 @@ internal static class Guide
             {(Mac ? "On a Mac, the analysis runs on the processor." : $"Graphics card: {why}.")}
 
             The basic setup finds tempo, key, root note, loudness, category and tags. It needs about {Setup.NeededGb(device, false)} GB of disk space.
-            The full setup adds genre, mood, instruments, lyrics and MIDI. It needs about {Setup.NeededGb(device, true)} GB{(gpu ? "" : ", and that part of the\nanalysis is {Slow}")}.
+            The full setup adds genre, mood, instruments, lyrics and MIDI. It needs about {Setup.NeededGb(device, true)} GB{(gpu ? "" : $", and that part of the\nanalysis is {Slow}")}.
 
             The models come from their authors and keep their own terms. The models for genre, mood, instruments and drums
             are for non-commercial use only. The drum transcription comes from a project that states no licence.

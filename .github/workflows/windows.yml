@@ -67,6 +67,14 @@ jobs:
           $p = Start-Process $exe "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$env:APP`" /LOG=setup.log" -Wait -PassThru
           if ($p.ExitCode) { Get-Content setup.log -Tail 40; throw "installer exit code $($p.ExitCode)" }
           "installed: {0:N0} MB" -f ((Get-ChildItem $env:APP -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
+      - name: First window, closed without a setup
+        run: |
+          "n", "n", "0" | Set-Content answers.txt -Encoding ascii
+          cmd /c "`"$env:APP\SampleCompass.exe`" guide < answers.txt" | Tee-Object -Variable out
+          if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
+          $v = ([xml](Get-Content app\SampleCompass.csproj)).Project.PropertyGroup.Version | Where-Object { $_ }
+          if ("$($out[0])".Trim() -ne "SampleCompass $v") { throw "the version is not in the heading: $($out[0])" }
+          if ($out -match "[{}]" -or -not ($out -match "very slow without an NVIDIA card")) { throw "a text was not filled in" }
       - name: Basic setup, asking for NVIDIA (must fall back to the processor)
         run: |
           & "$env:APP\SampleCompass.exe" setup --device nvidia
@@ -112,8 +120,6 @@ jobs:
           "4", "0" | Set-Content answers.txt -Encoding ascii
           cmd /c "`"$env:APP\SampleCompass.exe`" guide < answers.txt" | Tee-Object -Variable out
           if ($LASTEXITCODE -or -not ($out -match "Everything works") -or -not ($out -match "RX2 support: no")) { throw "the check of the installation" }
-          $v = ([xml](Get-Content app\SampleCompass.csproj)).Project.PropertyGroup.Version | Where-Object { $_ }
-          if ("$($out[0])".Trim() -ne "SampleCompass $v") { throw "the version is not in the heading: $($out[0])" }
       - name: Uninstall
         run: |
           Start-Process "$env:APP\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait
