@@ -306,12 +306,29 @@ internal static class RexCommand
         }
         Console.WriteLine($"decoded {done}, up to date {skipped}, failed {failed}  in {sw.Elapsed:mm\\:ss}");
         // Without --pack, stage 1 skips packs that already have results, so files decoded only now would stay out.
-        var redo = o.Packs.Count > 0 || o.Redo ? [] : newlyDecoded.Where(p => File.Exists(Path.Combine(o.Root, p, "metadata.json"))).ToList();
+        var redo = o.Packs.Count > 0 || o.Redo ? [] : newlyDecoded.Except(o.Again, StringComparer.OrdinalIgnoreCase)
+            .Where(p => File.Exists(Path.Combine(o.Root, p, "metadata.json"))).ToList();
         if (redo.Count > 0)
             Console.WriteLine($"These packs were analyzed before their RX2 files could be read. To add those files, run them again with: "
                               + string.Join(' ', redo.Select(p => $"--pack \"{p}\"")));
         return failed > 0 && done == 0 ? 1 : 0;
     }
+
+    /// <summary>How many RX2 files of this run have no decoded copy.</summary>
+    public static int NotDecoded(Options o) => Library.EnumerateFiles(o.Root, o.Packs, [".rx2"])
+        .Count(f => !File.Exists(Path.Combine(o.Root, "_analysis", "rex", Path.ChangeExtension(Path.GetRelativePath(o.Root, f), ".wav"))));
+
+    /// <summary>Packs that were analyzed while the REX library was missing. The text is the error from _rex_inputs in sa/pack.py.</summary>
+    public static List<string> PacksWithout(string root) => Library.PackDirs(root)
+        .Where(d => Path.Combine(d, "metadata.json") is var m && File.Exists(m)
+                    && Library.EnumerateFiles(root, [Path.GetFileName(d)], [".rx2"]).Any()
+                    && File.ReadLines(m).Any(l => l.Contains("RX2 not decoded")))
+        .Select(d => Path.GetFileName(d)).ToList();
+
+    public static string WhyNot => !OperatingSystem.IsWindows()
+        ? "because RX2 files can only be read on Windows."
+        : "because no usable REX library was found.\nThe free Kontakt 8 Player installs it: https://www.native-instruments.com/products/kontakt-player\n"
+          + (Installed.Here ? "After that, choose 1 again to add them." : "After that, run these packs again with --pack.");
 
     /// <summary>Says whether RX2 files can be read and, if not, how to change that.</summary>
     public static bool Announce(string? dll)

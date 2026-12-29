@@ -146,10 +146,13 @@ jobs:
         run: |
           & $env:PY scripts\memory_test.py make $env:LIB 200
           if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
+          New-Item -ItemType Directory "$env:LIB\RX2 Test" | Out-Null
+          "not a real one" | Set-Content "$env:LIB\RX2 Test\a.rx2"
       - name: Analyze with 6 GB
         run: |
-          & $env:PY scripts\memory_test.py limit 6 "$env:APP\SampleCompass.exe" run --root $env:LIB --stage2
+          & $env:PY scripts\memory_test.py limit 6 "$env:APP\SampleCompass.exe" run --root $env:LIB --stage2 | Tee-Object -Variable out
           if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
+          if (-not ($out -match "NOT ANALYZED: 1 RX2 files")) { throw "the skipped RX2 file is not mentioned" }
       - name: Check
         run: |
           & $env:PY scripts\memory_test.py check $env:LIB
@@ -164,6 +167,12 @@ jobs:
             & $env:PY scripts\memory_test.py check $env:LIB
             if ($LASTEXITCODE) { throw "samples were missed" }
           }
+      - name: Too little memory for a full batch must lead to a new process with a smaller one
+        run: |
+          & $env:PY scripts\memory_test.py forget $env:LIB new
+          & $env:PY scripts\memory_test.py limit 4.7 "$env:APP\SampleCompass.exe" run --root $env:LIB --stage2 | Tee-Object -Variable out
+          if ($LASTEXITCODE -notin 0, 3) { throw "exit code $LASTEXITCODE" }
+          if (-not ($out -match "trying again with|going on in a new process")) { throw "it didn't start again" }
       - name: Far too little memory must be reported, and a later run must finish the work
         run: |
           & $env:PY scripts\memory_test.py forget $env:LIB new
