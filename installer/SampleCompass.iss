@@ -26,6 +26,7 @@ Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayIcon={app}\SampleCompass.exe
+SetupIconFile=..\app\icon.ico
 
 [Files]
 Source: "payload\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion

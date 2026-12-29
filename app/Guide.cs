@@ -26,19 +26,21 @@ internal static class Guide
 
                     Sample folder: {root ?? "not chosen yet"}
 
-                      1  Analyze new sample packs
+                      1  Analyze new and changed samples
                       2  Choose the sample folder
                       3  Connect to Claude
                       4  {(state.Stage2 && state.Basic ? "Check the installation" : state.Basic ? "Add genre, mood, instruments, lyrics and MIDI (about 2.5 GB)" : "Finish the setup")}
-                    {(Mac ? "  5  Uninstall SampleCompass\n" : "")}  0  Close
+                      5  Analyze a pack again from scratch
+                    {(Mac ? "  6  Uninstall SampleCompass\n" : "")}  0  Close
                     """);
                 switch (Ask("Your choice:"))
                 {
                     case "1": Try(Analyze); break;
+                    case "5": Try(Rescan); break;
                     case "2": Try(() => ChooseFolder()); break;
                     case "3": Try(Connect); break;
                     case "4": Try(() => { if (!state.Basic) FirstStart(); else { RunSetup(true); if (state.Stage2) Setup.Check(); } }); break;
-                    case "5" when Mac:
+                    case "6" when Mac:
                         bool gone = false;
                         Try(() => gone = Yes($"Remove SampleCompass and everything in {Installed.Home}? Your samples and their results stay.", false) && MacUninstall.Run() == 0);
                         if (gone) return 0;
@@ -168,7 +170,7 @@ internal static class Guide
         var state = Installed.State;
         var todo = Library.PackDirs(root).Where(d => !File.Exists(Path.Combine(d, "metadata.json"))).Select(d => Path.GetFileName(d)!).ToList();
         List<string> args = ["--root", root];
-        Console.WriteLine($"\n{todo.Count} of {Library.PackDirs(root).Count()} packs are not analyzed yet.");
+        Console.WriteLine($"\n{todo.Count} of {Library.PackDirs(root).Count()} packs are not analyzed yet. The others are checked for new, changed and removed files.");
         if (RexLib.TryLoad(null) is null && RexCommand.PacksWithout(root) is { Count: > 0 } again)
             Console.WriteLine($"RX2 files can be read now. Those of {again.Count} packs that were analyzed without them are added too: {string.Join(", ", again.Take(5))}{(again.Count > 5 ? ", ..." : "")}");
         if (todo.Count > 1)
@@ -177,6 +179,30 @@ internal static class Guide
             if (a is "one" or "o") args.AddRange(["--pack", todo[0]]);
             else if (a is not ("all" or "a")) return;
         }
+        Start(args);
+    }
+
+    static void Rescan()
+    {
+        if (!Installed.State.Basic) { Console.WriteLine("Finish the setup first."); return; }
+        if (Installed.SavedRoot is not { } root || !Directory.Exists(root)) { Console.WriteLine("Choose the sample folder first."); return; }
+        Console.WriteLine("\nThis is only needed when results look wrong: choice 1 finds new, changed and removed files by itself.");
+        var a = Ask("Name of the pack's folder, or \"all\" for every pack (empty = back):").Trim('"', ' ');
+        if (a == "") return;
+        if (Mac) a = FromTerminal(a);
+        if (a.Equals("all", StringComparison.OrdinalIgnoreCase))
+        {
+            if (Yes($"Analyze all {Library.PackDirs(root).Count()} packs from scratch? That can take many hours.", false)) Start(["--root", root, "--redo"]);
+            return;
+        }
+        var pack = Library.PackDirs(root).Select(d => Path.GetFileName(d)!).FirstOrDefault(p => p.Equals(Path.GetFileName(a.TrimEnd('\\', '/')), StringComparison.OrdinalIgnoreCase));
+        if (pack is null) { Console.WriteLine($"There is no pack folder {a} in {root}."); return; }
+        Start(["--root", root, "--pack", pack]);
+    }
+
+    static void Start(List<string> args)
+    {
+        var state = Installed.State;
         if (state.Stage2 && Runner.TooSmallForLyrics(state.Device) is { } warning) Console.WriteLine(warning);
         if (state.Stage2 && Yes(state.Device == "nvidia"
                 ? "Include genre, mood, instruments, lyrics and MIDI?"

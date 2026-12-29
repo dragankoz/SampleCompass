@@ -787,11 +787,15 @@ def main(argv: list[str] | None = None) -> int:
     if a.check:
         bad = 0
         for name in MODELS:
-            try:
-                s2.model(name)
-            except ModelLoadError as e:
-                bad += 1
-                log(f"  FAILED: {e}")
+            for left in (2, 1, 0):  # a download can fail once in a while
+                try:
+                    s2.model(name)
+                    break
+                except ModelLoadError as e:
+                    log(f"  {'trying again in 15 s' if left else 'FAILED'}: {e}")
+                    if left:
+                        time.sleep(15)
+                    bad += not left
             s2.unload()
         log(f"{len(MODELS) - bad} of {len(MODELS)} stage 2 models work")
         return 1 if bad else 0

@@ -97,8 +97,14 @@ def analyze_file(abs_path: str, rel_path: str, audio_path: str | None = None, re
     except Exception as e:  # noqa: BLE001
         if isinstance(e, sf.LibsndfileError) and audio_path is None and (what := not_audio(Path(abs_path))):
             return {"path": rel_path, "not_audio": what}
-        return {"id": sample_id(rel_path), "path": rel_path, "error": f"{type(e).__name__}: {e}",
-                "traceback": traceback.format_exc(limit=6)}
+        rec = {"id": sample_id(rel_path), "path": rel_path, "error": f"{type(e).__name__}: {e}",
+               "traceback": traceback.format_exc(limit=6)}
+        try:  # so that a repaired file is noticed
+            st = Path(abs_path).stat()
+            rec["file"] = {"size_bytes": st.st_size, "mtime": int(st.st_mtime)}
+        except OSError:
+            pass
+        return rec
 
 
 def _analyze(path: Path, rel_path: str, audio_path: Path | None, rex: dict | None) -> dict:

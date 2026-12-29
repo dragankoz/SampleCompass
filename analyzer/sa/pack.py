@@ -44,9 +44,14 @@ def log(msg: str) -> None:
     print(f"[{dt.datetime.now():%H:%M:%S}] {msg}", file=sys.stderr, flush=True)
 
 
-def discover(pack_dir: Path, exts: set[str] = AUDIO_EXT) -> list[Path]:
+def discover(pack_dir: Path, exts: set[str] = AUDIO_EXT, must_read: bool = False) -> list[Path]:
+    """must_read: fail when a folder can't be read, instead of leaving it out."""
+    def problem(e: OSError) -> None:
+        if must_read:
+            raise e
+
     files = []
-    for root, dirs, names in os.walk(pack_dir):
+    for root, dirs, names in os.walk(pack_dir, onerror=problem):
         dirs[:] = [d for d in dirs if d != ANALYSIS_DIR and not d.startswith(".") and d != "__MACOSX"]
         for n in names:
             if n.startswith("._"):  # macOS resource-fork files, not audio
@@ -382,36 +387,52 @@ class PackRunner:
                 decide_category(r, None)
         return recs, not_audio, emb
 
-    def add_rx2(self, pack_dir: Path) -> int:
-        """Analyze the RX2 files of a finished pack that could not be read before the REX library was installed, and leave
-        its other samples as they are. Stage 2 then does only the new ones (stage2_missing). Returns how many were added."""
+    def update(self, pack_dir: Path) -> int:
+        """Bring a finished pack up to date: analyze new and changed files and RX2 files that could not be read before the
+        REX library was installed, forget removed files, and leave all other samples as they are. Stage 2 then does only
+        the new records (stage2_missing). Returns the number of files added, changed or removed."""
         t0 = time.time()
         pack_dir = pack_dir.resolve()
         out = pack_dir / NEW_META
-        if not (self.analysis / "rex" / pack_dir.name).is_dir():
+        data = json.loads(out.read_text(encoding="utf-8"))
+        files = {rel_win(f, self.root): f for f in discover(pack_dir, must_read=True)}
+        old = {r["path"]: r for r in data["samples"]}
+        known = {*old, *(r["path"] for r in data.get("not_audio", []))}
+        removed = known - set(files)
+        if known and not files:
+            log(f"{pack_dir.name}: no audio files found any more; its results are kept")
             return 0
-        text = out.read_text(encoding="utf-8")
-        if NOT_DECODED not in text:
+        jobs, unread, changed, new_errors = [], 0, 0, False
+        for rel, f in files.items():
+            r = old.get(rel)
+            waiting = r is not None and (r.get("error") or "").startswith(NOT_DECODED)
+            if rel in known and not waiting:
+                if r is None or not self._changed(f, r):
+                    continue
+                changed += 1
+            audio, rex, err = self._rex_inputs(f)
+            if err is None:
+                unread += waiting
+                jobs.append((str(f), rel, audio, rex))
+            elif not waiting:
+                old[rel] = {"id": sample_id(rel), "path": rel, "error": err}
+                new_errors = True
+            elif r["error"] != err:  # the library is there now, but can't read this file: say that instead
+                r["error"], new_errors = err, True
+        if not jobs and not removed and not new_errors:
             return 0
-        data = json.loads(text)
-        jobs = []
-        for r in data["samples"]:
-            if (r.get("error") or "").startswith(NOT_DECODED):
-                f = self.root / r["path"].replace("\\", "/")
-                audio, rex, err = self._rex_inputs(f)
-                if err:  # perhaps the library can't read this file: then say that instead
-                    r["error"] = err
-                elif f.exists():
-                    jobs.append((str(f), r["path"], audio, rex))
-        if not jobs:
-            if NOT_DECODED not in json.dumps(data["samples"]):
-                write_json_atomic(out, data)
-            return 0
-        log(f"{pack_dir.name}: {len(jobs)} RX2 files that could not be read before")
-        new, not_audio, emb = self._analyze(jobs, t0)
-        done = {job[1] for job in jobs}
+        added = len(set(files) - known)
+        log(f"{pack_dir.name}: {added} new, {changed} changed, {len(removed)} removed files"
+            + (f", {unread} RX2 files that could not be read before" if unread else ""))
+        new, not_audio, emb = self._analyze(jobs, t0) if jobs else ([], [], {})
+        gone = removed | {job[1] for job in jobs}
         ids = {r["id"] for r in new}
-        recs = [r for r in data["samples"] if r["path"] not in done] + new  # the old ones first: they keep their MIDI files
+        kept = [r for rel, r in old.items() if rel not in gone]
+        for r in kept:
+            r.get("ml", {}).pop("duplicates", None)  # found again below, without the removed files
+        recs = kept + new  # the old ones first: they keep their MIDI files
+        for model in ("effnet", "mert"):  # stage 2 adds the new samples
+            self._write_embeddings(pack_dir.name, model, kept, self._read_embeddings(pack_dir.name, model))
         emb = {**self._read_embeddings(pack_dir.name, "clap"), **emb}
         find_duplicates(recs, emb)
         links = link_midi(discover(pack_dir, MIDI_EXT), recs, self.root)
@@ -427,12 +448,23 @@ class PackRunner:
         if stage2:
             data["summary"]["stage2"] = stage2
         data["samples"], data["midi_files"] = recs, links
-        data["not_audio"] = sorted([*data.get("not_audio", []), *not_audio], key=lambda r: r["path"].lower())
+        data["not_audio"] = sorted([*(r for r in data.get("not_audio", []) if r["path"] not in gone), *not_audio],
+                                   key=lambda r: r["path"].lower())
         data["review_queue"] = [{"id": r["id"], "path": r["path"], **item} for r in recs for item in r.get("review", [])]
         self._write_embeddings(pack_dir.name, "clap", recs, emb)
         write_json_atomic(out, data)
-        log(f"{pack_dir.name}: added {len(new)} RX2 files, {time.time() - t0:.0f}s")
-        return len(new)
+        log(f"{pack_dir.name}: up to date, {time.time() - t0:.0f}s")
+        return added + changed + len(removed) + unread
+
+    @staticmethod
+    def _changed(f: Path, r: dict) -> bool:
+        size, mtime = (r.get("file") or {}).get("size_bytes"), (r.get("file") or {}).get("mtime")
+        if size is None or mtime is None:  # an error from before 0.1.3
+            return False
+        st = f.stat()
+        off = abs(int(st.st_mtime) - mtime)
+        # FAT and exFAT drives keep dates in steps of 2 s and in local time, so all of them can shift by whole hours.
+        return st.st_size != size or not (off <= 2 or (off <= 14 * 3600 and min(off % 3600, 3600 - off % 3600) <= 2))
 
     def _read_embeddings(self, pack: str, model: str) -> dict[str, np.ndarray]:
         d = self.analysis / "embeddings" / pack
@@ -461,9 +493,11 @@ class PackRunner:
 
     def _write_embeddings(self, pack: str, model: str, recs: list[dict], emb: dict[str, np.ndarray]) -> None:
         ids = [r["id"] for r in recs if r["id"] in emb]
-        if not ids:
-            return
         d = self.analysis / "embeddings" / pack
+        if not ids:
+            for name in (f"{model}.npy", f"{model}.ids.json"):
+                (d / name).unlink(missing_ok=True)
+            return
         d.mkdir(parents=True, exist_ok=True)
         np.save(d / f"{model}.npy", np.stack([emb[i] for i in ids]).astype(np.float16))
         write_json_atomic(d / f"{model}.ids.json", {"model": model, "dtype": "float16", "ids": ids})

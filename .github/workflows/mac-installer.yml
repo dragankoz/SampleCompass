@@ -100,17 +100,14 @@ jobs:
           sleep 3
           perl -e 'alarm 20; exec @ARGV' osascript -e 'tell application "Terminal" to get contents of window 1' || true
           pkill -f "SampleCompass/SampleCompass"
-      - name: Look at the icon and the installer window (temporary)
-        continue-on-error: true
-        timeout-minutes: 3
+      - name: The app has its icon
         run: |
-          iconutil -c iconset "$HOME/Applications/SampleCompass.app/Contents/Resources/SampleCompass.icns" -o icon.iconset; ls icon.iconset
-          pkill Terminal || true
-          cp setup/*.pkg look.pkg; xattr -c look.pkg
-          open "$HOME/Applications"; sleep 4; open -a Installer look.pkg; sleep 15
-          screencapture -x screen.png; sips -Z 1100 -s format jpeg -s formatOptions 60 screen.png --out screen.jpg
-          echo "JPEG-BEGIN"; base64 -b 200 -i screen.jpg; echo "JPEG-END"
-          pkill Installer || true
+          app="$HOME/Applications/SampleCompass.app"
+          iconutil -c iconset "$app/Contents/Resources/SampleCompass.icns" -o icon.iconset; ls icon.iconset
+          # the icon macOS shows for the app, to look at: decode the text between the two lines
+          osascript -l JavaScript -e 'ObjC.import("AppKit"); function run(a) { $.NSWorkspace.sharedWorkspace.iconForFile(a[0]).TIFFRepresentation.writeToFileAtomically(a[1], true) }' "$app" "$PWD/icon.tiff"
+          sips -s format png -Z 128 icon.tiff --out icon.png
+          echo "PNG-BEGIN"; base64 -b 200 -i icon.png; echo "PNG-END"
       - name: Basic setup
         run: |
           time "$APP/SampleCompass" setup
@@ -139,6 +136,20 @@ jobs:
       - name: Check the results
         run: |
           "$APP/analyzer/.venv/bin/python" scripts/smoke_test.py check "$LIB" "$APP/SampleCompass"
+      - name: Added and removed files, and one pack again from scratch
+        run: |
+          cp "$LIB/Test Drums/Loops/drum loop 120 bpm.wav" "$LIB/Test Drums/Loops/new loop 120 bpm.wav"
+          rm "$LIB/Test Drums/Loops/beat loop 100 bpm.aif"
+          printf '%s\n' 1 y 5 'Test\ Drums ' y 0 > answers.txt; cat answers.txt
+          "$APP/SampleCompass" guide < answers.txt 2>&1 | grep -v "Loading weights" | tee update.txt
+          grep "Test Drums: 1 new, 0 changed, 1 removed files" update.txt
+          "$APP/analyzer/.venv/bin/python" - <<'PY'
+          import json, os
+          m = json.load(open(os.environ["LIB"] + "/Test Drums/metadata.json", encoding="utf-8"))
+          names = sorted(r["filename"] for r in m["samples"]); print(m["stages_completed"], names)
+          assert "new loop 120 bpm.wav" in names and "beat loop 100 bpm.aif" not in names and m["stages_completed"] == [1, 2]
+          assert not any(r.get("error") or r.get("stage2_missing") for r in m["samples"])
+          PY
       - name: A larger pack (these Macs have 7.5 GB of memory)
         env:
           SA_MEMORY: 1
@@ -159,7 +170,7 @@ jobs:
         run: |
           # still running, as when Claude uses it
           sleep 600 | "$APP/SampleCompass" serve --root "$LIB" & sleep 3
-          printf '%s\n' 5 y > answers.txt
+          printf '%s\n' 6 y > answers.txt
           "$APP/SampleCompass" guide < answers.txt
           sleep 1
           if pgrep -fl "SampleCompass/SampleCompass"; then echo "still running"; exit 1; fi
