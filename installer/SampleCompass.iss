@@ -34,8 +34,8 @@ Source: "payload\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 [Icons]
 Name: "{autoprograms}\SampleCompass"; Filename: "{app}\SampleCompass.exe"; WorkingDir: "{app}"
 
-[Run]
-Filename: "{app}\SampleCompass.exe"; Description: "Start SampleCompass and finish the setup (downloads several GB)"; Flags: postinstall nowait skipifsilent
+; No [Run] entry that starts the program: it would inherit Setup's RedirectionGuard, a protection of Windows that blocks folder
+; links made without administrator rights. uv makes one for Python, so the setup would stop with error 448.
 
 [UninstallRun]
 Filename: "{app}\SampleCompass.exe"; Parameters: "disconnect --force"; Flags: runhidden; RunOnceId: "disconnect"
@@ -55,6 +55,8 @@ Type: dirifempty; Name: "{app}"
 Type: filesandordirs; Name: "{localappdata}\SampleCompass"
 
 [Messages]
+FinishedLabel=One step is left: open SampleCompass from the Start menu. It then downloads what it needs (several GB) and asks for your sample folder.
+FinishedLabelNoIcons=One step is left: open SampleCompass from the Start menu. It then downloads what it needs (several GB) and asks for your sample folder.
 SelectDirLabel3=Setup will install [name] into the following folder. The parts it downloads on the first start (4 to 10 GB) go there too.
 
 [Code]

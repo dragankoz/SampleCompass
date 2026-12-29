@@ -129,6 +129,35 @@ jobs:
           if ($c.mcpServers.'sample-library') { throw "still connected to Claude" }
           if (-not (Test-Path "$env:LIB\samples.db")) { throw "the results are gone" }
 
+  user:
+    # Install, basic setup, update and uninstall without administrator rights; the other jobs have them
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: SampleCompass-Setup
+          path: setup
+      - name: As an ordinary user
+        run: |
+          $name = "tester"; $plain = "Aa1!" + [guid]::NewGuid().ToString("N")
+          $password = ConvertTo-SecureString $plain -AsPlainText -Force
+          New-LocalUser $name -Password $password | Out-Null
+          Add-LocalGroupMember -SID S-1-5-32-545 -Member $name
+          New-Item -ItemType Directory C:\work | Out-Null
+          icacls C:\work /grant "${name}:(OI)(CI)M" | Out-Null
+          Copy-Item (Get-ChildItem setup\*.exe).FullName C:\work\setup.exe
+          Copy-Item installer\test-as-user.ps1 C:\work
+          $p = Start-Process powershell "-NoProfile -ExecutionPolicy Bypass -File C:\work\test-as-user.ps1" -Credential (New-Object PSCredential $name, $password) `
+            -LoadUserProfile -WorkingDirectory C:\work -PassThru -Wait -RedirectStandardOutput C:\work\out.txt -RedirectStandardError C:\work\err.txt
+          Get-Content C:\work\out.txt, C:\work\err.txt -Encoding utf8
+          if (-not (Test-Path C:\work\passed.txt)) { throw "failed, exit code $($p.ExitCode)" }
+
   memory:
     # A larger pack on the processor, with the memory a small PC has left; Windows Sandbox had 6.4 GB by default
     needs: build
