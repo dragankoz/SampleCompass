@@ -4,7 +4,9 @@ They come from their authors (essentia.upf.edu/models, CC BY-NC-SA 4.0) and are 
 tested. Run once per clone, with any Python 3: python scripts/fetch_essentia_models.py
 """
 import hashlib
+import http.client
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
@@ -21,6 +23,19 @@ def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def download(url: str) -> bytes:
+    for wait in (5, 20, 60, None):  # a busy server often answers a little later
+        try:
+            with urllib.request.urlopen(url, timeout=60) as r:
+                return r.read()
+        except (OSError, http.client.HTTPException) as e:
+            if wait is None or getattr(e, "code", 500) in (403, 404):
+                raise
+            print(f"{url}: {e}; trying again in {wait} s", file=sys.stderr, flush=True)
+            time.sleep(wait)
+    raise AssertionError
+
+
 def main() -> int:
     TARGET.mkdir(parents=True, exist_ok=True)
     new = 0
@@ -28,8 +43,7 @@ def main() -> int:
         target = TARGET / Path(name).name
         if target.exists() and sha256(target.read_bytes()) == digest:
             continue
-        with urllib.request.urlopen(BASE + name, timeout=60) as r:
-            data = r.read()
+        data = download(BASE + name)
         if sha256(data) != digest:
             print(f"{BASE + name} is not the tested version; it was not saved", file=sys.stderr)
             return 1
