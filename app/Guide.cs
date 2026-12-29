@@ -1,10 +1,13 @@
 namespace SampleIndex;
 
-/// <summary>What the Start menu shortcut opens: questions instead of commands. First setup, the sample folder, a first
-/// analysis and the connection to Claude; after that a small menu.</summary>
+/// <summary>What the Start menu shortcut or, on a Mac, the app opens: questions instead of commands. First setup, the
+/// sample folder, a first analysis and the connection to Claude; after that a small menu.</summary>
 internal static class Guide
 {
     static readonly string[] Audio = [".wav", ".wave", ".aif", ".aiff", ".aifc", ".rx2", ".mp3"];  // AUDIO_EXT in sa/pack.py
+
+    static readonly bool Mac = OperatingSystem.IsMacOS();
+    static readonly string Slow = Mac ? "slow on a Mac" : "very slow without an NVIDIA card";
 
     sealed class Closed : Exception;  // end of input: the window is being closed
 
@@ -28,7 +31,7 @@ internal static class Guide
                       3  Connect to Claude
                       4  {(state.Stage2 && state.Basic ? "Check the installation" : state.Basic ? "Add genre, mood, instruments, lyrics and MIDI (about 2.5 GB)" : "Finish the setup")}
                       5  Analyze a pack again from scratch
-                      0  Close
+                    {(Mac ? "  6  Uninstall SampleCompass\n" : "")}  0  Close
                     """);
                 switch (Ask("Your choice:"))
                 {
@@ -37,6 +40,11 @@ internal static class Guide
                     case "2": Try(() => ChooseFolder()); break;
                     case "3": Try(Connect); break;
                     case "4": Try(() => { if (!state.Basic) FirstStart(); else { RunSetup(true); if (state.Stage2) Setup.Check(); } }); break;
+                    case "6" when Mac:
+                        bool gone = false;
+                        Try(() => gone = Yes($"Remove SampleCompass and everything in {Installed.Home}? Your samples and their results stay.", false) && MacUninstall.Run() == 0);
+                        if (gone) return 0;
+                        break;
                     case "0" or "q": return 0;
                 }
             }
@@ -77,10 +85,10 @@ internal static class Guide
             Everything goes into {Installed.Home}
             and is removed again when you uninstall SampleCompass.
 
-            Graphics card: {why}.
+            {(Mac ? "On a Mac, the analysis runs on the processor." : $"Graphics card: {why}.")}
 
             The basic setup finds tempo, key, root note, loudness, category and tags. It needs about {Setup.NeededGb(device, false)} GB of disk space.
-            The full setup adds genre, mood, instruments, lyrics and MIDI. It needs about {Setup.NeededGb(device, true)} GB{(gpu ? "" : ", and that part of the\nanalysis is very slow without an NVIDIA card")}.
+            The full setup adds genre, mood, instruments, lyrics and MIDI. It needs about {Setup.NeededGb(device, true)} GB{(gpu ? "" : ", and that part of the\nanalysis is {Slow}")}.
 
             The models come from their authors and keep their own terms. The models for genre, mood, instruments and drums
             are for non-commercial use only. The drum transcription comes from a project that states no licence.
@@ -97,16 +105,17 @@ internal static class Guide
 
     static bool ChooseFolder()
     {
-        Console.WriteLine("""
+        Console.WriteLine($"""
 
-            Which folder holds your samples? Each pack must be a folder of its own directly inside it, like D:\Samples\<pack>\...
+            Which folder holds your samples? Each pack must be a folder of its own directly inside it, like {(Mac ? "/Users/you/Samples/<pack>/..." : @"D:\Samples\<pack>\...")}
             Your audio files are never changed. SampleCompass adds a metadata.json to each pack, and a folder _analysis and the
-            file samples.db next to the packs.
+            file samples.db next to the packs.{(Mac ? "\nIf macOS asks whether Terminal may open the folder, allow it." : "")}
             """);
         while (true)
         {
             var a = Ask("Type the path, or drag the folder into this window (empty = not now):").Trim('"', '\'', ' ');
             if (a == "") return false;
+            if (Mac) a = FromTerminal(a);
             if (Problem(a) is { } problem) { Console.WriteLine(problem); continue; }
             var root = Path.GetFullPath(a);
             Console.WriteLine($"{Library.PackDirs(root).Count()} packs found.");
@@ -118,15 +127,25 @@ internal static class Guide
         }
     }
 
+    /// <summary>Terminal writes a dragged folder like in a command: My\ Samples. "~" is the home folder.</summary>
+    static string FromTerminal(string path)
+    {
+        if (path == "~" || path.StartsWith("~/")) path = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + path[1..];
+        return Directory.Exists(path) ? path : System.Text.RegularExpressions.Regex.Replace(path, @"\\(.)", "$1");
+    }
+
     static string? Problem(string path)
     {
-        if (!Path.IsPathFullyQualified(path)) return "Please give the full path, starting with the drive letter.";
+        if (!Path.IsPathFullyQualified(path)) return $"Please give the full path, starting with {(Mac ? "/" : "the drive letter")}.";
         path = Path.GetFullPath(path);
         if (!Directory.Exists(path)) return "There is no such folder.";
         var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-        string[] notThese = [Path.GetPathRoot(windows)!, windows, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)];
-        if (notThese.Contains(path.TrimEnd('\\') + (path.Length <= 3 ? "\\" : ""), StringComparer.OrdinalIgnoreCase))
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        string[] notThese = Mac
+            ? ["/", "/Applications", "/Library", "/System", "/Users", "/Volumes", home, Path.Combine(home, "Library")]
+            : [Path.GetPathRoot(windows)!, windows, home,
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)];
+        if (notThese.Contains(Path.TrimEndingDirectorySeparator(path), StringComparer.OrdinalIgnoreCase))
             return "That folder holds much more than samples. Please choose the folder with your packs.";
         try
         {
@@ -170,6 +189,7 @@ internal static class Guide
         Console.WriteLine("\nThis is only needed when results look wrong: choice 1 finds new, changed and removed files by itself.");
         var a = Ask("Name of the pack's folder, or \"all\" for every pack (empty = back):").Trim('"', ' ');
         if (a == "") return;
+        if (Mac) a = FromTerminal(a);
         if (a.Equals("all", StringComparison.OrdinalIgnoreCase))
         {
             if (Yes($"Analyze all {Library.PackDirs(root).Count()} packs from scratch? That can take many hours.", false)) Start(["--root", root, "--redo"]);
@@ -186,7 +206,7 @@ internal static class Guide
         if (state.Stage2 && Runner.TooSmallForLyrics(state.Device) is { } warning) Console.WriteLine(warning);
         if (state.Stage2 && Yes(state.Device == "nvidia"
                 ? "Include genre, mood, instruments, lyrics and MIDI?"
-                : "Include genre, mood, instruments, lyrics and MIDI? That is very slow without an NVIDIA card.", state.Device == "nvidia"))
+                : $"Include genre, mood, instruments, lyrics and MIDI? That is {Slow}.", state.Device == "nvidia"))
             args.Add("--stage2");
         Console.WriteLine("You can close this window at any time. Finished packs stay finished, and lyrics go on where they stopped.\n");
         var rc = Runner.Run(Options.Parse([.. args]));

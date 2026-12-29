@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -94,10 +95,20 @@ def memory_gb() -> tuple[float, float]:
             if not k.K32GetProcessMemoryInfo(k.GetCurrentProcess(), ctypes.byref(c), c.cb) or not k.GlobalMemoryStatusEx(ctypes.byref(s)):
                 return 0.0, 0.0
             return c.commit / 1e9, s.commit_free / 1e9
+        if sys.platform == "darwin":
+            import ctypes
+
+            info = (ctypes.c_uint64 * 64)()  # struct rusage_info_v0: a 16-byte id, then 64-bit numbers
+            if ctypes.CDLL("/usr/lib/libproc.dylib").proc_pid_rusage(os.getpid(), 0, info):
+                return 0.0, 0.0
+            stat = subprocess.run(["/usr/bin/vm_stat"], capture_output=True, text=True, check=True).stdout.splitlines()
+            pages = {k: int(v.strip(" .")) for k, v in (x.split(":") for x in stat[1:] if ":" in x) if v.strip(" .").isdigit()}
+            free = sum(pages[k] for k in ("Pages free", "Pages purgeable", "File-backed pages")) * os.sysconf("SC_PAGE_SIZE")
+            return info[9] / 1e9, free / 1e9  # phys_footprint: what Activity Monitor shows, with compressed and swapped memory
         if sys.platform == "linux":
             used = int(Path("/proc/self/statm").read_text().split()[1]) * os.sysconf("SC_PAGE_SIZE")
             free = next(int(x.split()[1]) * 1024 for x in Path("/proc/meminfo").read_text().splitlines() if x.startswith("MemAvailable"))
             return used / 1e9, free / 1e9
-    except (OSError, AttributeError, StopIteration, ValueError):
+    except (OSError, AttributeError, KeyError, StopIteration, ValueError, subprocess.SubprocessError):
         pass
     return 0.0, 0.0
