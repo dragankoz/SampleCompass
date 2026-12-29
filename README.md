@@ -1,4 +1,9 @@
-# SampleCompass
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/logo-dark.svg">
+    <img alt="SampleCompass" src="docs/logo/logo-light.svg" width="480">
+  </picture>
+</h1>
 
 **You have a huge sample library, but you don't know what's in it, and Claude can't help you find anything.**
 
@@ -23,10 +28,78 @@ Things you can ask:
 
 ¹ Needs the optional CLAP text model. ² Needs the second analysis stage. Both are under
 [Optional downloads](#optional-downloads). ³ Needs a separate [DAW connector](#daw-connectors). Without one,
-drag the file in yourself.
+drag the file in yourself. The full list is under [Everything you can search on](#everything-you-can-search-on).
 
 Your samples stay on your computer and are never changed. Claude sees only the search results, such as file names, tempo
 and key, not the audio.
+
+## Everything you can search on
+
+SampleCompass works out all of this for each sample, where it applies: a kick has no lyrics and a loop has no root note.
+You can combine them: "dark bass loops in F minor at 174 BPM, longer than 4 bars".
+
+**What it is**
+
+| Characteristic | What is stored | Ask, for example |
+|---|---|---|
+| Type | loop or one-shot | "Only one-shots, no loops." |
+| Category | kick, snare, clap, hihat, cymbal, tom, percussion, drums, bass, lead, pad, pluck, chord, keys, piano, guitar, strings, brass, woodwind, mallet, arp, synth, melodic, vocal, riser, downlifter, impact, sweep, atmosphere, foley, fx | "Find risers and impacts for a drop." |
+| Role | drums, bass, melodic, vocal or fx | "Show me everything melodic in this pack." |
+| Variant | open or closed hi-hat, sub bass, vocal chop; spoken voice ² | "Find open hi-hats." / "Find spoken voice samples." ² |
+| Genre | from the pack, folder and file names, otherwise from the sound ² | "Find Deep House chord loops." |
+| Instruments ² | up to three, such as acoustic guitar, Rhodes, saxophone, violin | "Which loops have a saxophone in them?" ² |
+| Mood | happy, sad, dark, energetic, chill, aggressive, dreamy or tense; plus themes such as epic, romantic or space ² | "Find dreamy pads." / "Find something epic for a trailer." ² |
+| Sound tags | such as warm, cold, bright, punchy, distorted, lo-fi, airy, metallic, detuned, evolving | "Find punchy, distorted kicks." |
+| Names | words in the pack, folder and file name | "Find samples with *vinyl* in the name." |
+
+**Tempo, rhythm and pitch**
+
+| Characteristic | What is stored | Ask, for example |
+|---|---|---|
+| Tempo | BPM; half and double time can count too | "Find bass loops between 170 and 176 BPM." |
+| Length | seconds, and bars for loops | "Find 4-bar loops." / "Find one-shots under half a second." |
+| Swing | how late the off-beat 16ths fall, in percent | "Which hi-hat loops have the most swing?" |
+| Drum pattern ² | kick, snare and hi-hat on 16 steps, and four on the floor or not | "Find drum loops with a kick on steps 1, 7 and 11." ² |
+| Hits | how many separate hits or notes | "Find busy percussion loops with lots of hits." |
+| Key | such as A minor or 8A, and the keys that mix well with it | "Find pads in 8A or a compatible key." |
+| Root note | note, octave and how far out of tune it is | "Find 808s I can tune to F by at most 2 semitones." |
+| MIDI | MIDI files that came with the pack; MIDI made from the audio, with number of notes, range and most notes at once ² | "Which loops came with a MIDI file?" / "Find melodic loops with MIDI that never play more than one note at once." ² |
+
+**Voice** ²
+
+| Characteristic | What is stored | Ask, for example |
+|---|---|---|
+| Lyrics ² | the words that are sung or spoken | "Find vocals that say *tonight*." ² |
+| Real words or not ² | words, or only sounds such as "ooh" and "la la" | "Find wordless vocals, only oohs and aahs." ² |
+| Language ² | the language of the words | "Find Spanish vocals." ² |
+
+Lyrics are written down by a speech model (Whisper), so expect an occasional wrong or missing word.
+
+**How it sounds**
+
+| Characteristic | What is stored | Ask, for example |
+|---|---|---|
+| Shape | attack, decay, tail and sustain level | "Find pads with a slow attack." / "Find kicks with a decay under 300 ms." |
+| Brightness | from 0 (dark) to 1 (bright), and where the highs roll off | "Find the darkest hi-hats." |
+| Frequency balance | share of sub, low, low mid, mid, presence and air | "Find kicks with a lot of sub." |
+| Noisy or tonal | noisiness, and how percussive or tonal it is | "Find percussion that is more noise than tone." |
+| Reverb | dry, room, hall or long tail (rough estimate) | "Find dry snares." |
+| Saturation | low, medium or high (rough estimate) | "Find bass one-shots with high saturation." |
+| Loudness | LUFS, peak level, RMS and crest factor (how punchy or squashed) | "Find drum loops louder than -10 LUFS." |
+| Stereo | mono or stereo, width, left/right correlation and how well it survives in mono | "Find wide pads that still work in mono." |
+
+**The file, and your library**
+
+| Characteristic | What is stored | Ask, for example |
+|---|---|---|
+| Format | WAV, AIFF, MP3 or RX2, sample rate, bit depth, channels, file size | "Which packs have 24-bit, 96 kHz files?" |
+| Problems | clipping, silence at the start or end, DC offset, missing highs, a click where the loop repeats, files that can't be read | "Which loops click when they repeat?" / "Which one-shots start with silence?" |
+| Duplicates | the same or nearly the same sound elsewhere in the library | "Which samples do I have more than once?" |
+| Certainty | how sure it is of type, category, genre, tempo, key and root note, and samples where its sources disagree | "Only loops where you're sure of the key." / "Which samples should I check myself?" |
+| Packs | contents, main tempos, keys and genres of each pack | "Which packs are mostly Techno?" |
+
+**By ear:** besides these, you can describe a sound in your own words ¹, or ask for samples like one you already have: alike in
+overall sound, in style ² or in musical content ².
 
 ## About this repository
 
