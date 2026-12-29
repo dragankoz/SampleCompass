@@ -107,6 +107,12 @@ jobs:
           sleep 3
           perl -e 'alarm 20; exec @ARGV' osascript -e 'tell application "Terminal" to get contents of window 1' || true
           pkill -f "SampleCompass/SampleCompass"
+      - name: First window, closed without a setup
+        run: |
+          printf '%s\n' n n 0 | "$APP/SampleCompass" guide | tee first.txt
+          grep -x "SampleCompass $(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' app/SampleCompass.csproj)" first.txt
+          grep "slow on a Mac" first.txt
+          if grep "[{}]" first.txt; then echo "a text was not filled in"; exit 1; fi
       - name: Basic setup
         run: |
           time "$APP/SampleCompass" setup

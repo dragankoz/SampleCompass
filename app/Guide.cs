@@ -15,8 +15,8 @@ internal static class Guide
     {
         try
         {
-            Console.Title = "SampleCompass";
-            Console.WriteLine("SampleCompass\n=============");
+            Console.Title = Program.Title;
+            Console.WriteLine($"{Program.Title}\n{new string('=', Program.Title.Length)}");
             if (!Installed.State.Basic) Try(FirstStart);
             while (true)
             {
@@ -51,6 +51,8 @@ internal static class Guide
         }
         catch (Closed) { return 0; }
     }
+
+    static string Packs(int n) => n == 1 ? "1 pack" : $"{n} packs";
 
     static void Try(Action a)
     {
@@ -88,7 +90,7 @@ internal static class Guide
             {(Mac ? "On a Mac, the analysis runs on the processor." : $"Graphics card: {why}.")}
 
             The basic setup finds tempo, key, root note, loudness, category and tags. It needs about {Setup.NeededGb(device, false)} GB of disk space.
-            The full setup adds genre, mood, instruments, lyrics and MIDI. It needs about {Setup.NeededGb(device, true)} GB{(gpu ? "" : ", and that part of the\nanalysis is {Slow}")}.
+            The full setup adds genre, mood, instruments, lyrics and MIDI. It needs about {Setup.NeededGb(device, true)} GB{(gpu ? "" : $", and that part of the\nanalysis is {Slow}")}.
 
             The models come from their authors and keep their own terms. The models for genre, mood, instruments and drums
             are for non-commercial use only. The drum transcription comes from a project that states no licence.
@@ -118,7 +120,7 @@ internal static class Guide
             if (Mac) a = FromTerminal(a);
             if (Problem(a) is { } problem) { Console.WriteLine(problem); continue; }
             var root = Path.GetFullPath(a);
-            Console.WriteLine($"{Library.PackDirs(root).Count()} packs found.");
+            Console.WriteLine($"{Packs(Library.PackDirs(root).Count())} found.");
             var loose = Directory.EnumerateFiles(root).Count(f => Audio.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase));
             if (loose > 0) Console.WriteLine($"{loose} audio files are directly in this folder, not in a pack. They are left out.");
             if (!Yes($"Use {root}?", true)) continue;
@@ -172,7 +174,7 @@ internal static class Guide
         List<string> args = ["--root", root];
         Console.WriteLine($"\n{todo.Count} of {Library.PackDirs(root).Count()} packs are not analyzed yet. The others are checked for new, changed and removed files.");
         if (RexLib.TryLoad(null) is null && RexCommand.PacksWithout(root) is { Count: > 0 } again)
-            Console.WriteLine($"RX2 files can be read now. Those of {again.Count} packs that were analyzed without them are added too: {string.Join(", ", again.Take(5))}{(again.Count > 5 ? ", ..." : "")}");
+            Console.WriteLine($"RX2 files can be read now. Those of {Packs(again.Count)} analyzed without them are added too: {string.Join(", ", again.Take(5))}{(again.Count > 5 ? ", ..." : "")}");
         if (todo.Count > 1)
         {
             var a = Ask($"Analyze all of them, or first only \"{todo[0]}\" to see how long it takes? [all/one/no]").ToLowerInvariant();
