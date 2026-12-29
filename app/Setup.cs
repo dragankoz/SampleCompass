@@ -124,7 +124,12 @@ internal static class Setup
         {
             Fpcalc();
             Step("Sound model (CLAP), about 1 GB");
-            Must(Download("-c", "from sa.ml.clap import Clap; Clap('cpu')"), "downloading the CLAP model failed");
+            string[] clap = ["-c", "from sa.ml.clap import Clap; Clap('cpu')"];
+            if (Python(null, clap) != 0)
+            {
+                Console.WriteLine("That didn't work; trying once more.");
+                Must(Python(null, clap), "downloading the CLAP model failed");
+            }
             ExportTextModel();
             Installed.State = state = state with { Basic = true };
         }
@@ -132,8 +137,8 @@ internal static class Setup
         {
             Step("Models for genre, mood, instruments, lyrics and MIDI, about 2.5 GB");
             foreach (var s in new[] { "fetch_adtof.py", "fetch_essentia_models.py" })
-                Must(Download(Path.Combine(Installed.Home, "scripts", s)), $"{s} failed");
-            Must(Download("-m", "sa.ml.stage2", "--check"), "a model could not be downloaded or started");
+                Must(Python(null, Path.Combine(Installed.Home, "scripts", s)), $"{s} failed");
+            Must(Python(null, "-m", "sa.ml.stage2", "--check"), "a model could not be downloaded or started");
             Installed.State = state = state with { Stage2 = true };
         }
 
@@ -253,21 +258,11 @@ internal static class Setup
         return Exec(Installed.Python, args);
     }
 
-    /// <summary>Runs a Python step that downloads, with a second try. That one uses certifi's certificates: a new Windows only
-    /// fetches a root certificate when one of its own programs needs it, so Python may not find it there.</summary>
-    static int Download(params string[] args)
-    {
-        if (Exec(Installed.Python, args) == 0) return 0;
-        Console.WriteLine("That didn't work; trying once more.");
-        return Exec(Installed.Python, args, ("SSL_CERT_FILE", Path.Combine(Installed.Venv, "Lib", "site-packages", "certifi", "cacert.pem")));
-    }
-
-    static int Exec(string exe, string[] args, params (string, string)[] extra)
+    static int Exec(string exe, string[] args)
     {
         var psi = new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = Installed.Analyzer };
         foreach (var a in args) psi.ArgumentList.Add(a);
         Installed.Isolate(psi.Environment);
-        foreach (var (k, v) in extra) psi.Environment[k] = v;
         using var p = System.Diagnostics.Process.Start(psi)!;
         p.WaitForExit();
         return p.ExitCode;

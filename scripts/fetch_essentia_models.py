@@ -5,8 +5,9 @@ tested. Run once per clone, with any Python 3: python scripts/fetch_essentia_mod
 """
 import hashlib
 import sys
-import urllib.request
 from pathlib import Path
+
+from _download import download
 
 BASE = "https://essentia.upf.edu/models/"
 TARGET = Path(__file__).resolve().parents[1] / "analyzer" / "models" / "essentia"
@@ -28,8 +29,9 @@ def main() -> int:
         target = TARGET / Path(name).name
         if target.exists() and sha256(target.read_bytes()) == digest:
             continue
-        with urllib.request.urlopen(BASE + name, timeout=60) as r:
-            data = r.read()
+        data = download(BASE + name)
+        if data is None:
+            return 1
         if sha256(data) != digest:
             print(f"{BASE + name} is not the tested version; it was not saved", file=sys.stderr)
             return 1

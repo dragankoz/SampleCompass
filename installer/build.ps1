@@ -14,7 +14,7 @@ Get-ChildItem $payload -Recurse -Include *.lib, *.pdb, clap_text.onnx | Remove-I
 
 # Files of this repository, only those in git: no downloaded code or models
 $files = git ls-files -- analyzer/sa analyzer/models analyzer/.python-version analyzer/requirements-stage2-windows.txt `
-    analyzer/scripts/export_clap_text.py scripts/fetch_adtof.py scripts/fetch_essentia_models.py `
+    analyzer/scripts/export_clap_text.py scripts/_download.py scripts/fetch_adtof.py scripts/fetch_essentia_models.py `
     native/essentia-helper/bin native/essentia-helper/COPYING.txt
 foreach ($f in $files) {
     New-Item -ItemType Directory -Force (Split-Path "$payload\$f") | Out-Null

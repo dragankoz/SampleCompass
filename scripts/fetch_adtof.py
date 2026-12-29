@@ -5,8 +5,9 @@ reviewed; nothing is written if one differs. Run once per clone, with any Python
 """
 import hashlib
 import sys
-import urllib.request
 from pathlib import Path
+
+from _download import download
 
 COMMIT = "85c192e78f716ea0b111cc8a5ee4a8f6a3a4f8a9"
 BASE = f"https://raw.githubusercontent.com/xavriley/ADTOF-pytorch/{COMMIT}/src/adtof_pytorch/"
@@ -30,8 +31,9 @@ def main() -> int:
         target = folder / Path(name).name
         if target.exists() and sha256(target.read_bytes()) == digest:
             continue
-        with urllib.request.urlopen(BASE + name, timeout=60) as r:
-            data = r.read()
+        data = download(BASE + name)
+        if data is None:
+            return 1
         if sha256(data) != digest:
             print(f"{BASE + name} is not the reviewed version; nothing was written", file=sys.stderr)
             return 1

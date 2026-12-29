@@ -4,7 +4,7 @@ name: Windows installer
 on:
   workflow_dispatch:
   push:
-    paths: ["app/**", "analyzer/**", "installer/**", "scripts/fetch_*.py", "scripts/smoke_test.py", "scripts/memory_test.py", "native/essentia-helper/bin/**", ".github/workflows/windows.yml"]
+    paths: ["app/**", "analyzer/**", "installer/**", "scripts/fetch_*.py", "scripts/_download.py", "scripts/smoke_test.py", "scripts/memory_test.py", "native/essentia-helper/bin/**", ".github/workflows/windows.yml"]
 permissions:
   contents: read
 concurrency:
