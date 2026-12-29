@@ -184,12 +184,16 @@ jobs:
           if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
           & $env:PY scripts\memory_test.py rx2 $env:LIB check-edit
           if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
-      - name: Too little memory for a full batch must lead to a new process with a smaller one
+      - name: When memory runs out in lyrics detection, new processes and smaller batches must finish it
+        env:
+          SA_TEST_WHISPER: "2,1"  # simulated: real limits stop it at a different point each time
         run: |
           & $env:PY scripts\memory_test.py forget $env:LIB new
-          & $env:PY scripts\memory_test.py limit 4.7 "$env:APP\SampleCompass.exe" run --root $env:LIB --stage2 | Tee-Object -Variable out
-          if ($LASTEXITCODE -notin 0, 3) { throw "exit code $LASTEXITCODE" }
-          if (-not ($out -match "trying again with|going on in a new process")) { throw "it didn't start again" }
+          & $env:PY scripts\memory_test.py limit 6 "$env:APP\SampleCompass.exe" run --root $env:LIB --stage2 | Tee-Object -Variable out
+          if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
+          if (-not ($out -match "trying again with 2") -or @($out -match "going on in a new process").Count -ne 2) { throw "it didn't start again as expected" }
+          & $env:PY scripts\memory_test.py check $env:LIB
+          if ($LASTEXITCODE) { throw "samples were missed" }
       - name: Far too little memory must be reported, and a later run must finish the work
         run: |
           & $env:PY scripts\memory_test.py forget $env:LIB new

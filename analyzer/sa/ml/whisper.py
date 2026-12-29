@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import functools
 import math
+import os
 import re
 import zlib
 
@@ -88,6 +89,11 @@ class Whisper:
 
     @torch.no_grad()
     def transcribe(self, clips16: list[np.ndarray], max_new_tokens: int = 96) -> list[dict]:
+        if limit := os.environ.get("SA_TEST_WHISPER"):  # "2,1": as if memory ran out for more than 2 samples, or after 1 batch
+            size, batches = map(int, limit.split(","))
+            self._batches = getattr(self, "_batches", 0) + 1
+            if len(clips16) > size or self._batches > batches:
+                raise MemoryError("SA_TEST_WHISPER")
         feats = self.proc.feature_extractor([c.astype(np.float32) for c in clips16], sampling_rate=SR,
                                             return_tensors="pt").input_features.to(self.device, self.dtype)
         try:

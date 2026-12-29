@@ -33,6 +33,18 @@ drag the file in yourself. The full list is under [Everything you can search on]
 Your samples stay on your computer and are never changed. Claude sees only the search results, such as file names, tempo
 and key, not the audio.
 
+## Your library can keep changing
+
+Run SampleCompass again whenever something changed. It does only what is new and leaves finished results alone:
+
+- **New packs** are analyzed.
+- **Added or replaced files** in a finished pack are analyzed, just those, not the whole pack.
+- **Removed files** disappear from the search.
+- **RX2 files** that were skipped because the REX library was missing are added once it is installed.
+- **Interrupted?** Finished packs stay finished. Lyrics detection, the slowest part, goes on where it stopped.
+
+If you ever want a clean start, you can have one pack or the whole library analyzed from scratch.
+
 ## Everything you can search on
 
 SampleCompass works out all of this for each sample, where it applies: a kick has no lyrics and a loop has no root note.
@@ -156,7 +168,8 @@ For genre, mood, instruments, lyrics and MIDI (stage 2), add `-Stage2` to the se
 
 `run` analyzes every pack that has no results yet, then builds the index `D:\Samples\samples.db`. The first run also
 downloads the CLAP sound model. It never changes your audio: it adds a `metadata.json` to each pack and an `_analysis`
-folder next to the packs. Try it on a folder with one or two packs first. To add packs later, run the same command again.
+folder next to the packs. Try it on a folder with one or two packs first. When packs or files
+were added, changed or removed, run the same command again. Add `--pack "NAME"` to analyze one pack from scratch, or `--redo` for all.
 
 **Connect Claude Code** (still in the `app` folder)
 
@@ -232,7 +245,7 @@ it finds the copy that some music programs install:
   Intro.
 
 RX2 files have been read with the copies from Live 12 Suite and Kontakt 7. Kontakt 8 Player's copy has the same version, 1.8.1,
-but hasn't been tried yet. If yours is somewhere else, add `--rex-dll PATH`. Got the library after a pack was analyzed? The next `run` names the packs to run again.
+but hasn't been tried yet. If yours is somewhere else, add `--rex-dll PATH`. Got the library after a pack was analyzed? The next `run` adds the RX2 files that were skipped.
 
 **CLAP text model:** after a first `run`, from the repository folder. Then publish again, so the model is copied next to the program.
 
