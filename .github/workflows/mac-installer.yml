@@ -92,6 +92,13 @@ jobs:
           test "$(find "$APP" "$HOME/Applications/SampleCompass.app" ! -user "$(id -un)" | wc -l)" -eq 0
           if xattr -r "$APP" "$HOME/Applications/SampleCompass.app" | grep quarantine; then exit 1; fi
           codesign --verify --strict "$HOME/Applications/SampleCompass.app"
+      - name: The app has its icon
+        run: |
+          iconutil -c iconset "$HOME/Applications/SampleCompass.app/Contents/Resources/SampleCompass.icns" -o icon.iconset; ls icon.iconset
+          # how it looks in the Finder: decode the text between the two lines
+          open "$HOME/Applications"; sleep 8
+          screencapture -x screen.png; sips -Z 900 -s format jpeg -s formatOptions 60 screen.png --out screen.jpg
+          echo "JPEG-BEGIN"; base64 -b 200 -i screen.jpg; echo "JPEG-END"
       - name: The app opens the program in Terminal
         run: |
           open "$HOME/Applications/SampleCompass.app"
@@ -100,14 +107,6 @@ jobs:
           sleep 3
           perl -e 'alarm 20; exec @ARGV' osascript -e 'tell application "Terminal" to get contents of window 1' || true
           pkill -f "SampleCompass/SampleCompass"
-      - name: The app has its icon
-        run: |
-          app="$HOME/Applications/SampleCompass.app"
-          iconutil -c iconset "$app/Contents/Resources/SampleCompass.icns" -o icon.iconset; ls icon.iconset
-          # the icon macOS shows for the app, to look at: decode the text between the two lines
-          osascript -l JavaScript -e 'ObjC.import("AppKit"); function run(a) { $.NSWorkspace.sharedWorkspace.iconForFile(a[0]).TIFFRepresentation.writeToFileAtomically(a[1], true) }' "$app" "$PWD/icon.tiff"
-          sips -s format png -Z 128 icon.tiff --out icon.png
-          echo "PNG-BEGIN"; base64 -b 200 -i icon.png; echo "PNG-END"
       - name: Basic setup
         run: |
           time "$APP/SampleCompass" setup
