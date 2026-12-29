@@ -26,7 +26,10 @@ Copy-Item LICENSE "$payload\LICENSE.txt"
 # uv, which installs Python and the packages on the first start. From PyPI, so the checksum is in one place with the version.
 $uvUrl = "https://files.pythonhosted.org/packages/bf/58/06a44d31faa6c149eb8ff52b5f8788a1a7ab49a99600d648c49c96d0f53d/uv-0.14.0-py3-none-win_amd64.whl"
 $zip = Join-Path ([IO.Path]::GetTempPath()) "uv-0.14.0.zip"
-Invoke-WebRequest $uvUrl -OutFile $zip -UseBasicParsing
+for ($try = 1; ; $try++) {
+    try { Invoke-WebRequest $uvUrl -OutFile $zip -UseBasicParsing; break }
+    catch { if ($try -eq 4) { throw }; Start-Sleep (10 * $try) }  # a dropped connection now and then
+}
 if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne "bf2aa77b0798ddc74520593c4a89f37deca603761eec08a792587a934f42ecb3") { throw "uv: unexpected checksum" }
 $tmp = Join-Path ([IO.Path]::GetTempPath()) "uv-0.14.0"
 Expand-Archive $zip $tmp -Force
