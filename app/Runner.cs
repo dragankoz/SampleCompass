@@ -13,8 +13,10 @@ internal static class Runner
         bool direct = o.Backend == "native";
         // Checked before any work, so a long run doesn't stop halfway.
         var native = direct ? NativeAnalyzer(o.Analyzer) : "";
+        if (direct && o.Stage2 && Installed.Here && !Installed.State.Stage2)
+            throw new InvalidOperationException("the models for genre, lyrics and MIDI are not installed: run SampleCompass setup --stage2 first");
         if (direct && o.Stage2 && !File.Exists(Path.Combine(native, ".venv", SitePackages, "basic_pitch", "__init__.py")))
-            throw new FileNotFoundException($"stage 2 is not set up: run {Setup} {(OperatingSystem.IsWindows() ? "-Stage2" : "--stage2")} first");
+            throw new FileNotFoundException($"stage 2 is not set up: run {SetupScript} {(OperatingSystem.IsWindows() ? "-Stage2" : "--stage2")} first");
 
         bool rex = RexCommand.Announce(o.RexDll);
         if (Library.EnumerateFiles(o.Root, o.Packs, [".rx2"]).Any())
@@ -27,6 +29,7 @@ internal static class Runner
         var analyzer = direct ? native : WslAnalyzer(o);
         var root = direct ? o.Root : Library.ToWsl(o.Root);
         int failures = 0;
+        bool incomplete = false;
 
         Console.WriteLine($"== analysis, stage 1, {(direct ? "on this computer" : "in WSL")}");
         var stage1 = new List<List<string>>();
@@ -36,9 +39,9 @@ internal static class Runner
         else
             stage1.Add(["library", "--root", root, "--workers", o.Workers.ToString(), .. o.Redo ? new[] { "--redo" } : []]);
         foreach (var c in stage1)
-            failures += direct
+            failures += (direct
                 ? Start(NativePython(analyzer), analyzer, ["-m", "sa.cli", .. c])
-                : Wsl(o.Distro, analyzer, [analyzer + "/.venv/bin/sa", .. c]);
+                : Wsl(o.Distro, analyzer, [analyzer + "/.venv/bin/sa", .. c])) == 0 ? 0 : 1;
 
         if (o.Stage2)
         {
@@ -46,19 +49,66 @@ internal static class Runner
             List<string> c = ["-m", "sa.ml.stage2", "--root", root];
             if (o.Redo) c.Add("--redo");
             if (o.Packs.Count > 0) { c.Add("--only"); c.AddRange(o.Packs); }
-            failures += direct
-                ? Start(NativePython(analyzer), analyzer, c)
+            int rc2 = direct
+                ? Stage2Here(NativePython(analyzer), analyzer, c)
                 : Wsl(o.Distro, analyzer, [analyzer + "/.venv-s2/bin/python", .. c]);
+            incomplete = rc2 == Incomplete;
+            if (rc2 != 0 && !incomplete) failures++;
         }
 
         Console.WriteLine("== index");
         int rc = Indexer.Run(o);
-        return failures > 0 ? 2 : rc;
+        if (!rex && RexCommand.NotDecoded(o) is > 0 and var n)
+            Console.WriteLine($"\nNOT ANALYZED: {n} RX2 files, {RexCommand.WhyNot}");
+        return failures > 0 ? 2 : rc != 0 ? rc : incomplete ? Incomplete : 0;
+    }
+
+    /// <summary>Exit code of stage 2 and of 'run': everything ran, but memory ran out for some samples (INCOMPLETE in stage2.py).</summary>
+    public const int Incomplete = 3;
+
+    // Exit codes of stage2.py besides Incomplete
+    const int LyricsLeft = 5, SmallerBatch = 6, StartAgain = 7, LyricsLeftFailed = 8;
+
+    /// <summary>This computer's RAM in GB.</summary>
+    public static double RamGb => GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 1e9;
+
+    /// <summary>What to tell someone whose computer probably can't run lyrics detection; null if it has enough memory or an
+    /// NVIDIA card does it. An 8 GB computer reports a little under 8.</summary>
+    public static string? TooSmallForLyrics(string? device) => device == "nvidia" || RamGb >= 7 ? null :
+        $"This computer has {RamGb:0.#} GB of memory. Lyrics detection needs a computer with about 8 GB and may not work here. Everything else does.";
+
+    /// <summary>
+    /// Stage 2 on this computer. Without an NVIDIA card, lyrics detection (Whisper) runs in a process of its own after the
+    /// other models, so that it has all the memory, and in a new one each time memory runs out: only a new process gets
+    /// all memory back. Results are saved in between, so each goes on where the last one stopped.
+    /// </summary>
+    static int Stage2Here(string python, string analyzer, List<string> c)
+    {
+        int rc = Start(python, analyzer, [.. c, "--lyrics", "later"]);
+        if (rc is not (LyricsLeft or LyricsLeftFailed)) return rc;
+        bool failed = rc == LyricsLeftFailed;
+        Console.WriteLine("== lyrics and speech, the slowest part without an NVIDIA card");
+        if (TooSmallForLyrics(null) is { } warning) Console.WriteLine(warning);
+        c = c.Where(a => a != "--redo").ToList();
+        for (int batch = 4; ;)
+        {
+            rc = Start(python, analyzer, [.. c, "--lyrics", "now", "--whisper-batch", batch.ToString()]);
+            if (rc is 0 or 1 or Incomplete) return failed ? 1 : rc;
+            if (rc == StartAgain) { Console.WriteLine("Memory ran out; going on in a new process."); continue; }
+            // SmallerBatch, or a crash: some libraries end Python instead of reporting that memory ran out.
+            if (batch == 1)
+            {
+                Console.WriteLine("INCOMPLETE: not enough memory for lyrics detection. The next run does only that again.");
+                return failed ? 1 : Incomplete;
+            }
+            batch /= 2;
+            Console.WriteLine($"Not enough memory; trying again with {batch} at a time.");
+        }
     }
 
     static readonly string[] Env = ["PYTHONUNBUFFERED=1", "HF_HUB_DISABLE_TELEMETRY=1", "TF_CPP_MIN_LOG_LEVEL=3"];
 
-    static readonly string Setup = OperatingSystem.IsWindows() ? @"scripts\setup-windows.ps1" : "scripts/setup-mac.sh";
+    static readonly string SetupScript = OperatingSystem.IsWindows() ? @"scripts\setup-windows.ps1" : "scripts/setup-mac.sh";
     static readonly string SitePackages = OperatingSystem.IsWindows() ? @"Lib\site-packages" : "lib/python3.14/site-packages";
 
     static string NativePython(string analyzer) => OperatingSystem.IsWindows()
@@ -73,7 +123,7 @@ internal static class Runner
             if (File.Exists(Path.Combine(d.FullName, "analyzer", "sa", "cli.py"))) dir = Path.Combine(d.FullName, "analyzer");
         if (dir is null) throw new DirectoryNotFoundException("analyzer folder not found: pass it with --analyzer");
         if (!File.Exists(NativePython(dir)))
-            throw new FileNotFoundException($"no Python environment in {dir}: run {Setup} first");
+            throw new FileNotFoundException(Installed.Here ? "run SampleCompass setup first" : $"no Python environment in {dir}: run {SetupScript} first");
         return dir;
     }
 
@@ -92,12 +142,16 @@ internal static class Runner
     {
         var psi = new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = cwd ?? "" };
         foreach (var a in cmd) psi.ArgumentList.Add(a);
+        if (Installed.Here)
+        {
+            Installed.Isolate(psi.Environment);
+            psi.Environment["HF_HUB_OFFLINE"] = "1";  // setup downloaded the models, so the analysis needs no internet
+        }
         foreach (var e in Env) psi.Environment[e.Split('=')[0]] = e.Split('=')[1];
         using var p = Process.Start(psi)!;
         p.WaitForExit();
-        if (p.ExitCode == 0) return 0;
-        Console.Error.WriteLine($"analyzer exited with code {p.ExitCode}: {string.Join(' ', cmd)}");
-        return 1;
+        if (p.ExitCode is not (0 or Incomplete or LyricsLeft or SmallerBatch or StartAgain or LyricsLeftFailed)) Console.Error.WriteLine($"analyzer exited with code {p.ExitCode}: {string.Join(' ', cmd)}");
+        return p.ExitCode;
     }
 
     static string Capture(string distro, params string[] cmd)

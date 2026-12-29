@@ -6,8 +6,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Version>0.1.3</Version>
     <AssemblyName>SampleCompass</AssemblyName>
     <RootNamespace>SampleIndex</RootNamespace>
+    <ApplicationIcon>icon.ico</ApplicationIcon>
     <!-- Windows (also when cross-building on Linux), or Apple Silicon when built on a Mac; -r picks another. -->
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('OSX'))">osx-arm64</RuntimeIdentifier>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>

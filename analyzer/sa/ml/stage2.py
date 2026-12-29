@@ -14,10 +14,11 @@
 
 Results are merged into each pack's metadata.json (written atomically); MIDI goes to
 _analysis/midi/, embeddings to _analysis/embeddings/<pack>/{effnet,mert}.npy. A pack is skipped when its
-metadata.json already lists stage 2, unless --redo.
+metadata.json already lists stage 2, unless --redo. Samples a model missed because memory ran out are listed in their
+record's 'stage2_missing'; the next run does only those again.
 
 Speed: every other model is unloaded before Whisper runs (on the 8 GB card Whisper ran ~6x slower squeezed in
-beside them), Whisper batches 32 clips, and packs that are 80 % drums get no speech probe.
+beside them), Whisper batches 32 clips (4 on the processor, where more only costs memory), and packs that are 80 % drums get no speech probe.
 
 Run (on Windows with .venv\\Scripts\\python.exe): .venv-s2/bin/python -m sa.ml.stage2 [--root /mnt/j/Wav] [--only PACK ...] [--redo] [--from PACK]
 """
@@ -29,6 +30,7 @@ import copy
 import datetime as dt
 import json
 import os
+import re
 import sys
 import time
 from collections import Counter
@@ -45,7 +47,7 @@ import soxr
 from ..fields import F
 from ..music import camelot, keys_related
 from ..pack import ANALYSIS_DIR, NEW_META, log, summarize, write_json_atomic
-from ..system import DEFAULT_ROOT, long_path, torch_device, utf8_output
+from ..system import DEFAULT_ROOT, long_path, memory_gb, torch_device, utf8_output
 from . import effnet as eff
 from .mert_embed import MAX_S as MERT_MAX_S
 from .mert_embed import SR as MERT_SR
@@ -71,6 +73,15 @@ SPEECH_MIN_WPS = 0.4
 # to small's 12, and it missed 10 of 39 non-English vocals in BestService_SpiritualVoices).
 DRUM_PACK_SHARE = 0.8
 WHISPER_BATCH = 32
+WHISPER_BATCH_CPU = 4  # 32 in full precision needed over 6 GB on top of the model's 3
+WHISPER_MAX_S = 30.0
+# Exit codes for app/Runner.cs. Memory that ran out is only really free again in a new process, so without an NVIDIA card
+# Runner starts lyrics detection separately (--lyrics later, then --lyrics now) and again when it asks for that.
+INCOMPLETE = 3  # every pack is done, but some samples were missed because memory ran out
+LYRICS_LEFT = 5  # --lyrics later: everything else is done
+SMALLER_BATCH = 6  # --lyrics now: not even one batch fitted
+START_AGAIN = 7  # --lyrics now: memory ran out after some batches
+LYRICS_LEFT_FAILED = 8  # like LYRICS_LEFT, but a pack failed
 # Singing vs speech. The word thresholds above also pass clear singing in vocal packs whose category CLAP got wrong
 # (it called them lead, guitar or clap). CLAP's zero-shot singing-vs-speaking probability on the stored stage-1
 # embedding tells them apart: on the 1,181 samples the first full redo relabeled spoken, >= 0.5 caught 135 of 138
@@ -110,12 +121,43 @@ def v(rec: dict, sec: str, key: str):
     return (rec.get(sec) or {}).get(key, {}).get("value")
 
 
+def out_of_memory(e: BaseException) -> bool:
+    if e.__cause__ is not None and out_of_memory(e.__cause__):  # a ModelLoadError hides the reason
+        return True
+    return isinstance(e, MemoryError) or bool(re.search(
+        r"unable to allocate|not enough memory|out of memory|bad.?alloc|failed to allocate|paging file", str(e), re.IGNORECASE))
+
+
+def missed(model: str, recs: list[dict], e: BaseException) -> None:
+    """Note in the records what a model could not do: to be done again if memory ran out, else as an error."""
+    for r in recs:
+        if out_of_memory(e):
+            r["stage2_missing"] = sorted({*r.get("stage2_missing", []), model})
+        else:
+            r.setdefault("stage2_errors", []).append(f"{model}: {type(e).__name__}: {e}")
+
+
+def to_retry(data: dict) -> dict[str, set[str]]:
+    """Sample id -> the models that missed it in an earlier run for lack of memory."""
+    todo = {r["id"]: set(r["stage2_missing"]) for r in data["samples"] if r.get("stage2_missing")}
+    # The first installer (0.1.0) only counted failed Whisper batches: do every sample without lyrics again there.
+    failures = ((data.get("summary") or {}).get("stage2") or {}).get("failures") or {}
+    if failures.get("whisper") and not todo and not any(e.startswith("whisper") for r in data["samples"] for e in r.get("stage2_errors", [])):
+        todo = {r["id"]: {"whisper"} for r in data["samples"]
+                if not r.get("error") and "metadata" in r and "lyrics" not in (r.get("vocal") or {})}
+    return todo
+
+
+class Restart(Exception):
+    """Lyrics detection needs a new process; the argument is the exit code. What it did so far is saved."""
+
+
 class ModelLoadError(RuntimeError):
     """A model could not be loaded: the pack must not count as finished, or later runs would skip it."""
 
 
 class Stage2:
-    def __init__(self, root: Path, device: str | None = None):
+    def __init__(self, root: Path, device: str | None = None, lyrics: str | None = None, whisper_batch: int | None = None):
         self.root = root
         self.analysis = root / ANALYSIS_DIR
         self.device = device or torch_device()
@@ -124,6 +166,10 @@ class Stage2:
         self._load_error: ModelLoadError | None = None
         self._sing_text = None  # (prompt embeddings, logit scale), made on first use
         self._pack = ""
+        self.missed = 0  # samples of all packs that a model missed for lack of memory
+        self.lyrics = lyrics if self.device != "cuda" else None  # "later", "now" or None: in this process, after each pack
+        self.whisper_batch = whisper_batch or (WHISPER_BATCH if self.device == "cuda" else WHISPER_BATCH_CPU)
+        self.left = 0  # samples that wait for lyrics detection (--lyrics later)
         self._clap = None  # this pack's stage-1 CLAP vectors, loaded on first use
 
     def model(self, name: str):
@@ -165,16 +211,19 @@ class Stage2:
         for k in gone:
             del self._m[k]
         if gone:
-            import gc
-            gc.collect()
-            try:
-                import torch
-                if torch.cuda.is_available():
-                    torch.cuda.empty_cache()
-                elif self.device == "mps":
-                    torch.mps.empty_cache()
-            except ImportError:
-                pass
+            self._free_memory()
+
+    def _free_memory(self) -> None:
+        import gc
+        gc.collect()
+        try:
+            import torch
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+            elif self.device == "mps":
+                torch.mps.empty_cache()
+        except ImportError:
+            pass
 
     # ------------------------------------------------------------------ audio
     def audio_path(self, rec: dict) -> Path:
@@ -206,24 +255,40 @@ class Stage2:
             log(f"{pack_dir.name}: no metadata.json (stage 1 not done), skipping")
             return None
         data = json.loads(meta_path.read_text(encoding="utf-8"))
+        again: dict[str, set[str]] | None = None  # set when only samples missed earlier are done
         if 2 in data.get("stages_completed", []) and not redo:
-            log(f"{pack_dir.name}: stage 2 already done, skipping")
-            return None
-        recs = [r for r in data["samples"] if not r.get("error") and "metadata" in r]
+            again = to_retry(data)
+            if not again:
+                log(f"{pack_dir.name}: stage 2 already done, skipping")
+                return None
+            if self.lyrics == "later" and all(models == {"whisper"} for models in again.values()):
+                self.left += len(again)
+                return None
+        everything = [r for r in data["samples"] if not r.get("error") and "metadata" in r]
+        recs = everything if again is None else [r for r in everything if r["id"] in again]
         for r in recs:
-            self._reset(r)
-        log(f"{pack_dir.name}: stage 2 on {len(recs)} samples")
+            if again is None:
+                self._reset(r)
+            else:
+                r.pop("stage2_missing", None)
+        log(f"{pack_dir.name}: stage 2 on {len(recs)} samples" + ("" if again is None else " that an earlier run missed"))
         emb_eff: dict[str, np.ndarray] = {}
         emb_mert: dict[str, np.ndarray] = {}
         counts = Counter()
         failures = Counter()
+        if again is not None:
+            before = data["summary"].get("stage2") or {}
+            counts.update({k: n for k, n in before.items() if isinstance(n, int) and k != "speech_probe"})
+            failures.update({m: n for m, n in (before.get("failures") or {}).items()
+                             if not any(m in models for models in again.values())})
+            emb_eff, emb_mert = (self._read_emb(pack_dir.name, m) for m in ("effnet", "mert"))
         self.timing = Counter()
         self._wq: list = []
         self._pack, self._clap = pack_dir.name, None
-        drums = sum(is_drum(r) for r in recs)
-        self._drum_pack = bool(recs) and drums / len(recs) >= DRUM_PACK_SHARE
+        drums = sum(is_drum(r) for r in everything)
+        self._drum_pack = bool(everything) and drums / len(everything) >= DRUM_PACK_SHARE
         if self._drum_pack:
-            log(f"  {drums}/{len(recs)} samples are drums: no speech probe for this pack")
+            log(f"  {drums}/{len(everything)} samples are drums: no speech probe for this pack")
 
         with ThreadPoolExecutor(4) as io_pool:
             chunks = [recs[i:i + CHUNK] for i in range(0, len(recs), CHUNK)]
@@ -234,39 +299,64 @@ class Stage2:
                     nxt = io_pool.map(lambda c: [self._safe_load(r) for r in c], chunks[ci + 1:ci + 2])
                 pairs = [(r, a) for r, a in zip(chunk, audios) if a is not None]
                 failures["load"] += len(chunk) - len(pairs)
-                for name, fn in (("effnet", lambda: self._effnet(pairs, emb_eff, counts, failures)),
-                                 ("mert", lambda: self._mert(pairs, emb_mert, failures)),
-                                 ("whisper", lambda: self._whisper(pairs, counts, failures)),
-                                 ("basic_pitch", lambda: self._basic_pitch(pairs, pack_dir, counts, failures)),
-                                 ("adtof", lambda: self._adtof(pairs, pack_dir, counts, failures))):
+                for name, fn in (("effnet", lambda p: self._effnet(p, emb_eff, counts, failures)),
+                                 ("mert", lambda p: self._mert(p, emb_mert, failures)),
+                                 ("whisper", lambda p: self._whisper(p, counts, failures)),
+                                 ("basic_pitch", lambda p: self._basic_pitch(p, pack_dir, counts, failures)),
+                                 ("adtof", lambda p: self._adtof(p, pack_dir, counts, failures))):
                     t = time.time()
-                    fn()
+                    fn(pairs if again is None else [(r, a) for r, a in pairs if name in again[r["id"]]])
                     self.timing[name] += time.time() - t
+                    self._log_memory(name)
                     self._stop_if_model_failed()
                 done = min((ci + 1) * CHUNK, len(recs))
                 if done % 128 == 0 or done == len(recs):
                     log(f"  {done}/{len(recs)} samples  {done / (time.time() - t0):.1f}/s")
+        self._log_memory("before unloading", always=True)
         self.unload()  # Whisper gets the whole card; the other models reload in ~5 s for the next pack
-        self._whisper_flush(counts, failures)
+        self._log_memory("before Whisper", always=True)
+
+        def save() -> None:
+            data["review_queue"] = [{"id": r["id"], "path": r["path"], **item} for r in data["samples"] for item in r.get("review", [])]
+            # Recount: the speech probe may have changed categories, types, tempos and keys.
+            data["summary"] = summarize(data["samples"])
+            data["summary"]["stage2"] = self._summary(everything, counts, failures)
+            data["stages_completed"] = sorted(set(data.get("stages_completed", [1])) | {2})
+            data.setdefault("models", {}).update(MODELS)
+            data["stage2"] = {"version": STAGE2_VERSION, "finished": dt.datetime.now().isoformat(timespec="seconds")}
+            write_json_atomic(meta_path, data)
+
+        self._write_emb(pack_dir.name, "effnet", everything, emb_eff)
+        self._write_emb(pack_dir.name, "mert", everything, emb_mert)
+        if self._wq:
+            # Whisper can take hours on a processor. Save first, with its samples noted as missing: if the window is closed
+            # or Python crashes for lack of memory, the next run does only what Whisper hadn't done yet.
+            for r, *_ in self._wq:
+                r["stage2_missing"] = sorted({*r.get("stage2_missing", []), "whisper"})
+            save()
+        if self.lyrics == "later" and self._wq:
+            self.left += len(self._wq)
+            log(f"{pack_dir.name}: done except lyrics, {time.time() - t0:.0f}s; {len(self._wq)} samples wait for lyrics detection"
+                f"  time: {', '.join(f'{k} {n:.0f}s' for k, n in self.timing.items())}")
+            return data
+        self._whisper_flush(counts, failures, save)
+        self._log_memory("after Whisper", always=True)
         self._stop_if_model_failed()
         self.unload()
-
-        review = [{"id": r["id"], "path": r["path"], **item} for r in data["samples"] for item in r.get("review", [])]
-        data["review_queue"] = review
-        # Recount: the speech probe may have changed categories, types, tempos and keys.
-        data["summary"] = summarize(data["samples"])
-        data["summary"]["stage2"] = self._summary(recs, counts, failures)
-        data["stages_completed"] = sorted(set(data.get("stages_completed", [1])) | {2})
-        data.setdefault("models", {}).update(MODELS)
-        data["stage2"] = {"version": STAGE2_VERSION, "finished": dt.datetime.now().isoformat(timespec="seconds")}
-        write_json_atomic(meta_path, data)
-        self._write_emb(pack_dir.name, "effnet", recs, emb_eff)
-        self._write_emb(pack_dir.name, "mert", recs, emb_mert)
+        save()
+        review = data["review_queue"]
         log(f"{pack_dir.name}: stage 2 done, {len(review)} review items, {time.time() - t0:.0f}s "
             f"({', '.join(f'{k} {n}' for k, n in counts.items())}"
             f"{'; failures ' + str(dict(failures)) if sum(failures.values()) else ''})"
             f"  time: {', '.join(f'{k} {s:.0f}s' for k, s in self.timing.items())}")
+        self.missed += sum(bool(r.get("stage2_missing")) for r in everything)
         return data
+
+    @staticmethod
+    def _log_memory(what: str, always: bool = False) -> None:
+        if always or os.environ.get("SA_MEMORY"):
+            used, free = memory_gb()
+            log(f"  memory {what}: {used:.1f} GB used, {free:.1f} GB free")
 
     def _safe_load(self, rec: dict):
         try:
@@ -274,6 +364,12 @@ class Stage2:
         except Exception as e:  # noqa: BLE001
             rec.setdefault("stage2_errors", []).append(f"load: {type(e).__name__}: {e}")
             return None
+
+    def _clip16(self, rec: dict) -> np.ndarray:
+        """The first 30 s at 16 kHz, for Whisper. Read when its batch comes: a pack's clips can be several GB together."""
+        with sf.SoundFile(str(self.audio_path(rec))) as f:
+            x = f.read(int(WHISPER_MAX_S * f.samplerate), dtype="float32", always_2d=True)
+            return soxr.resample(x.mean(axis=1), f.samplerate, 16000).astype(np.float32)[: int(WHISPER_MAX_S * 16000)]
 
     # ------------------------------------------------------------------ models
     def _effnet(self, pairs, emb, counts, failures):
@@ -285,6 +381,7 @@ class Stage2:
             outs = net.run(patches)
         except Exception as e:  # noqa: BLE001
             failures["effnet"] += len(pairs)
+            missed("effnet", [r for r, _ in pairs], e)
             log(f"  effnet failed: {type(e).__name__}: {e}")
             return
         for (r, a), (pe, pg) in zip(pairs, outs):
@@ -330,7 +427,7 @@ class Stage2:
                                                              dim=768, window_s=MERT_MAX_S)
             except Exception as e:  # noqa: BLE001
                 failures["mert"] += 1
-                r.setdefault("stage2_errors", []).append(f"mert: {type(e).__name__}: {e}")
+                missed("mert", [r], e)
 
     def _whisper(self, pairs, counts, failures):
         """Queue vocal clips; they are transcribed together at the end of the pack, sorted by length,
@@ -340,15 +437,15 @@ class Stage2:
             dur = v(r, "technical", "duration_s") or 0
             clap_top = (v(r, "ml", "clap_category_top3") or [{}])[0]
             clap_vocal = clap_top.get("category") == "vocal" and clap_top.get("probability", 0) >= 0.4
-            clip = a["a16"][: int(30 * 16000)]
+            clip_s = min(len(a["a16"]) / 16000, WHISPER_MAX_S)
             if (role == "vocal" or clap_vocal) and dur >= 0.4:
-                self._wq.append((r, clip, role == "vocal", False))
+                self._wq.append((r, clip_s, role == "vocal", False))
             elif (dur >= PROBE_MIN_S and not _from_names(r["metadata"].get("category"))
                   and not self._drum_pack):
-                self._wq.append((r, clip, False, True))  # speech probe
+                self._wq.append((r, clip_s, False, True))  # speech probe
 
-    def _whisper_flush(self, counts, failures):
-        todo = sorted(self._wq, key=lambda x: len(x[1]))
+    def _whisper_flush(self, counts, failures, save):
+        todo = sorted(self._wq, key=lambda x: x[1])
         self._wq = []
         counts["speech_probe"] += sum(1 for x in todo if x[3])
         if not todo:
@@ -359,21 +456,54 @@ class Stage2:
         except Exception as e:  # noqa: BLE001
             failures["whisper"] += len(todo)
             log(f"  Whisper failed to load: {type(e).__name__}: {e}")
+            if out_of_memory(e):  # keep what the other models found; the next run does this part
+                missed("whisper", [x[0] for x in todo], e)
+                self._load_error = None
             return
-        for i in range(0, len(todo), WHISPER_BATCH):
-            batch = todo[i:i + WHISPER_BATCH]
-            longest = max(len(c) for _, c, _, _ in batch) / 16000
+        size = self.whisper_batch
+        last = saved = t0
+        i = 0
+        while i < len(todo):
+            batch = todo[i:i + size]
+            longest = max(x for _, x, _, _ in batch)
+            problem, no_memory = "", False
             try:
                 # ~4 tokens per second of singing is plenty; longer output is a repeat loop.
-                res = w.transcribe([c for _, c, _, _ in batch], max_new_tokens=min(96, int(16 + 5 * longest)))
+                res = w.transcribe([self._clip16(r) for r, _, _, _ in batch], max_new_tokens=min(96, int(16 + 5 * longest)))
             except Exception as e:  # noqa: BLE001
+                # Only the text: the exception itself would keep the batch in memory.
+                problem, no_memory = f"{type(e).__name__}: {str(e).splitlines()[0] if str(e) else ''}"[:300], out_of_memory(e)
+            if no_memory:
+                self._free_memory()
+                if self.lyrics == "now" and (i or size > 1):
+                    self._log_memory("when it ran out", always=True)
+                    save()  # the samples from here on are still noted as missing
+                    raise Restart(START_AGAIN if i else SMALLER_BATCH)
+                if size > 1:
+                    size = max(1, len(batch) // 2)
+                    log(f"  not enough memory for Whisper; going on with {size} at a time")
+                    continue
+                failures["whisper"] += len(todo) - i
+                log(f"  not enough memory for Whisper, even for one sample at a time: {len(todo) - i} samples missed ({problem})")
+                break  # they are still noted as missing
+            i += len(batch)
+            for r, *_ in batch:
+                left = [m for m in r.pop("stage2_missing", []) if m != "whisper"]
+                if left:
+                    r["stage2_missing"] = left
+                if problem:
+                    r.setdefault("stage2_errors", []).append(f"whisper: {problem}")
+            if problem:
                 failures["whisper"] += len(batch)
-                log(f"  Whisper batch failed: {type(e).__name__}: {e}")
+                log(f"  Whisper batch failed: {problem}")
                 continue
-            for (r, clip, named_vocal, probe), t in zip(batch, res):
+            if time.time() - last > 60:
+                last = time.time()
+                log(f"  Whisper: {i}/{len(todo)} clips")
+            for (r, clip_s, named_vocal, probe), t in zip(batch, res):
                 sung = None
                 if probe:
-                    if not is_speech(t, len(clip) / 16000):
+                    if not is_speech(t, clip_s):
                         continue  # nothing recorded: a few words from a non-vocal sample are usually invented
                     sung = self._sung_prob(r)
                     counts["sung" if sung is not None and sung >= SUNG_MIN else "speech"] += 1
@@ -399,6 +529,9 @@ class Stage2:
                     r.setdefault("review", []).append({
                         "field": "category", "stage2": True,
                         "reason": f"category: decided {v(r, 'metadata', 'category')!r} but whisper hears words: {t['text'][:80]!r}"})
+            if time.time() - saved > 300 and i < len(todo):
+                save()
+                saved = time.time()
         self.timing["whisper"] += time.time() - t0
 
     def _basic_pitch(self, pairs, pack_dir, counts, failures):
@@ -425,7 +558,7 @@ class Stage2:
                 res = bp.run(a["path"], v(r, "metadata", "bpm"), out)
             except Exception as e:  # noqa: BLE001
                 failures["basic_pitch"] += 1
-                r.setdefault("stage2_errors", []).append(f"basic_pitch: {type(e).__name__}: {e}")
+                missed("basic_pitch", [r], e)
                 continue
             counts["basic_pitch"] += 1
             key = res.pop("key", None)
@@ -555,6 +688,7 @@ class Stage2:
         if r.get("vocal") == {}:
             r.pop("vocal")
         r.pop("stage2_errors", None)
+        r.pop("stage2_missing", None)
         dk = (r.get("pitch") or {}).get("key")
         if dk and "stage1_confidence" in dk:
             dk["confidence"] = dk.pop("stage1_confidence")
@@ -582,7 +716,7 @@ class Stage2:
                              beats_per_bar=(r.get("loop", {}).get("bar_count") or {}).get("beats_per_bar", 4))
             except Exception as e:  # noqa: BLE001
                 failures["adtof"] += 1
-                r.setdefault("stage2_errors", []).append(f"adtof: {type(e).__name__}: {e}")
+                missed("adtof", [r], e)
                 continue
             counts["adtof"] += 1
             res["midi"] = str(out.relative_to(self.root)).replace("/", "\\")
@@ -597,6 +731,13 @@ class Stage2:
                 styles[g[0]["style"]] += 1
         return {"genre_styles_top": dict(styles.most_common(8)), **{k: n for k, n in counts.items()},
                 "failures": dict(failures)}
+
+    def _read_emb(self, pack: str, model: str) -> dict[str, np.ndarray]:
+        d = self.analysis / "embeddings" / pack
+        if not (d / f"{model}.npy").exists():
+            return {}
+        ids = json.loads((d / f"{model}.ids.json").read_text(encoding="utf-8"))["ids"]
+        return dict(zip(ids, np.load(d / f"{model}.npy")))
 
     def _write_emb(self, pack: str, model: str, recs: list[dict], emb: dict[str, np.ndarray]) -> None:
         ids = [r["id"] for r in recs if r["id"] in emb]
@@ -619,6 +760,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--only", nargs="*", help="pack folder names")
     ap.add_argument("--redo", action="store_true")
     ap.add_argument("--check", action="store_true", help="only load every model once (downloads missing ones)")
+    ap.add_argument("--lyrics", choices=["later", "now"], help="for app/Runner.cs: leave lyrics detection to another process, "
+                    "or be that process (see the exit codes at the top); no effect with an NVIDIA card")
+    ap.add_argument("--whisper-batch", type=int, help="samples Whisper takes at a time")
     ap.add_argument("--from", dest="start", metavar="PACK", help="resume: skip the packs sorted before this one")
     a = ap.parse_args(argv)
     root = long_path(a.root)
@@ -639,15 +783,19 @@ def main(argv: list[str] | None = None) -> int:
     if missing:
         print(f"Essentia models are missing ({', '.join(missing)}): run scripts/fetch_essentia_models.py first", file=sys.stderr)
         return 1
-    s2 = Stage2(root)
+    s2 = Stage2(root, lyrics=a.lyrics, whisper_batch=a.whisper_batch)
     if a.check:
         bad = 0
         for name in MODELS:
-            try:
-                s2.model(name)
-            except ModelLoadError as e:
-                bad += 1
-                log(f"  FAILED: {e}")
+            for left in (2, 1, 0):  # a download can fail once in a while
+                try:
+                    s2.model(name)
+                    break
+                except ModelLoadError as e:
+                    log(f"  {'trying again in 15 s' if left else 'FAILED'}: {e}")
+                    if left:
+                        time.sleep(15)
+                    bad += not left
             s2.unload()
         log(f"{len(MODELS) - bad} of {len(MODELS)} stage 2 models work")
         return 1 if bad else 0
@@ -657,11 +805,17 @@ def main(argv: list[str] | None = None) -> int:
         log(f"[{i}/{len(packs)}] {d.name}")
         try:
             s2.run(d, redo=a.redo)
+        except Restart as e:
+            return e.args[0]
         except Exception as e:  # noqa: BLE001
             failed += 1
             log(f"  FAILED: {type(e).__name__}: {e}")
     log(f"stage 2 done in {(time.time() - t0) / 3600:.2f} h, {failed} packs failed")
-    return 1 if failed else 0
+    if s2.missed:
+        log(f"INCOMPLETE: not enough memory to finish {s2.missed} samples. The next run does only those again.")
+    if s2.left:
+        return LYRICS_LEFT_FAILED if failed else LYRICS_LEFT
+    return 1 if failed else INCOMPLETE if s2.missed else 0
 
 
 if __name__ == "__main__":

@@ -23,6 +23,25 @@ owner's existing installation, which stays in use until this one replaces it.
 - `scripts/smoke_test.py` checks a build from start to finish with sounds whose tempo and key are known; the workflow
   `mac.yml` runs it on GitHub's Macs. Never put real samples in the repository or in a workflow.
 - The search filters from SampleIndex PR #1 (decay, brightness, tuning) are included.
+- RX2 files met without the REX library get the error `RX2 not decoded` in `metadata.json`. Once they are decoded, the next
+  `run` adds just those (`PackRunner.update`) and notes `stage2_missing`, so stage 2 also does only them.
+- `run` also compares finished packs with the size and date of each file in `metadata.json`: new and changed files are
+  analyzed, removed ones are dropped, the rest stays as it is. `--redo` or `--pack` analyzes from scratch.
+
+## Windows installer
+
+- `installer/build.ps1` (on Windows) publishes the program with .NET inside, collects the tracked analyzer files, uv and
+  Microsoft's C++ runtime in `installer/payload/` and compiles `SampleCompass.iss` with Inno Setup. The workflow
+  `windows.yml` does that and tests the result on a machine without the C++ runtime. GitHub has no NVIDIA machines for it.
+- An installed copy is recognized by `tools\uv.exe` next to the exe (`Installed` in `app/Setup.cs`). There `--backend` is
+  native by default, and everything `setup` downloads stays in the installation folder, which the uninstaller removes.
+- `app/Setup.cs` picks PyTorch's NVIDIA build when the driver supports CUDA 13 and a test calculation works, else the
+  processor build. Its `TorchVersion` must match `analyzer/uv.lock`. A changed package list makes the next `setup` install again.
+- Without an NVIDIA card, `Runner.Stage2Here` runs lyrics detection (Whisper) in a process of its own after the other models,
+  and in a new one when memory runs out, because Windows gets all memory back only from a process that ended. The exit codes
+  are at the top of `stage2.py`. The `memory` job in `windows.yml` tests this with a memory limit.
+- `app/Guide.cs` is the window the Start menu opens; `SampleCompass guide` runs the same with piped answers, for tests.
+- Never bundle the REX library, the models or ADTOF's code. Ask the owner before publishing a release.
 
 ## Essentia helper
 
