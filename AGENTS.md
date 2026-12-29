@@ -51,6 +51,8 @@ owner's existing installation, which stays in use until this one replaces it.
   program in Terminal. The downloads are not in the app, because macOS protects apps against changes.
 - A package and not a disk image, because files installed by a package are not quarantined: an unsigned program then needs
   the user's approval in System Settings once, for the package, and not for every program and library in it.
+- `installer/mac/SampleCompass.icns` and `background-*.png` (the symbol in the installer window, for light and dark mode) are
+  made from the logo's symbol. The `.pkg` file itself keeps macOS's standard icon.
 - macOS has no uninstaller for packages: `app/MacUninstall.cs` (menu choice 5) removes both places.
 - The package lists get their checksums from PyPI while building. PyTorch comes from PyPI; there is no choice of device.
 
