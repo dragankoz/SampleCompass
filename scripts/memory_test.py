@@ -91,6 +91,10 @@ def forget(root: Path, how: str) -> None:
     print(f"{len(heard)} samples to do again")
 
 
+def differences(a: dict, b: dict) -> list[str]:
+    return [f"{k}: {str(a.get(k))[:300]} -> {str(b.get(k))[:300]}" for k in {*a, *b} if a.get(k) != b.get(k)]
+
+
 def rx2(root: Path, step: str) -> int:
     import numpy as np
     import soundfile as sf
@@ -131,11 +135,11 @@ def rx2(root: Path, step: str) -> int:
         if set(after) != {*before, added} - {gone}:
             problems.append(f"files: {sorted(before)} before, {sorted(after)} after")
         if before[kept] != after[kept]:
-            problems.append("an unchanged file was analyzed again")
+            problems.append(f"an unchanged file has other results: {differences(before[kept], after[kept])}")
         if after[wav]["technical"]["duration_s"]["value"] != 8.0:
             problems.append("the replaced file was not analyzed again")
     elif before[wav] != after[wav]:
-        problems.append("the WAV was analyzed again")
+        problems.append(f"the WAV has other results: {differences(before[wav], after[wav])}")
     elif set(before) != set(after) or sum("error" in r for r in before.values()) != len(names):
         problems.append(f"files: {sorted(before)} before, {sorted(after)} after")
     problems += [f"{p}: no tempo from the RX2 file" for p, r in after.items()
