@@ -141,6 +141,7 @@ jobs:
           rm "$LIB/Test Drums/Loops/beat loop 100 bpm.aif"
           printf '%s\n' 1 y 5 'Test\ Drums ' y 0 > answers.txt; cat answers.txt
           "$APP/SampleCompass" guide < answers.txt 2>&1 | grep -v "Loading weights" | tee update.txt
+          grep -x "SampleCompass $(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' app/SampleCompass.csproj)" update.txt
           grep "Test Drums: 1 new, 0 changed, 1 removed files" update.txt
           "$APP/analyzer/.venv/bin/python" - <<'PY'
           import json, os

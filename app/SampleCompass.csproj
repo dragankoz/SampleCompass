@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Version>0.1.4</Version>
+    <Version>0.1.5</Version>
     <AssemblyName>SampleCompass</AssemblyName>
     <RootNamespace>SampleIndex</RootNamespace>
     <ApplicationIcon>icon.ico</ApplicationIcon>

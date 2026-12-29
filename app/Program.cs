@@ -5,8 +5,11 @@ namespace SampleIndex;
 
 internal static class Program
 {
-    const string Usage = """
-        SampleCompass - sample library tools
+    /// <summary>Name and version, from the project file.</summary>
+    public static readonly string Title = $"SampleCompass {typeof(Program).Assembly.GetName().Version!.ToString(3)}";
+
+    static readonly string Usage = $"""
+        {Title} - sample library tools
 
         Usage:
           SampleCompass rex   [--root J:\Wav] [--pack NAME]... [--force]
