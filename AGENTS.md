@@ -23,6 +23,8 @@ owner's existing installation, which stays in use until this one replaces it.
 - `scripts/smoke_test.py` checks a build from start to finish with sounds whose tempo and key are known; the workflow
   `mac.yml` runs it on GitHub's Macs. Never put real samples in the repository or in a workflow.
 - The search filters from SampleIndex PR #1 (decay, brightness, tuning) are included.
+- RX2 files met without the REX library get the error `RX2 not decoded` in `metadata.json`. Once they are decoded, the next
+  `run` adds just those (`PackRunner.add_rx2`) and notes `stage2_missing`, so stage 2 also does only them.
 
 ## Windows installer
 

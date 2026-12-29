@@ -149,13 +149,13 @@ jobs:
         run: |
           & $env:PY scripts\memory_test.py make $env:LIB 200
           if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
-          New-Item -ItemType Directory "$env:LIB\RX2 Test" | Out-Null
-          "not a real one" | Set-Content "$env:LIB\RX2 Test\a.rx2"
+          & $env:PY scripts\memory_test.py rx2 $env:LIB make
+          if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
       - name: Analyze with 6 GB
         run: |
           & $env:PY scripts\memory_test.py limit 6 "$env:APP\SampleCompass.exe" run --root $env:LIB --stage2 | Tee-Object -Variable out
           if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
-          if (-not ($out -match "NOT ANALYZED: 1 RX2 files")) { throw "the skipped RX2 file is not mentioned" }
+          if (-not ($out -match "NOT ANALYZED: 3 RX2 files")) { throw "the skipped RX2 files are not mentioned" }
       - name: Check
         run: |
           & $env:PY scripts\memory_test.py check $env:LIB
@@ -170,6 +170,13 @@ jobs:
             & $env:PY scripts\memory_test.py check $env:LIB
             if ($LASTEXITCODE) { throw "samples were missed" }
           }
+      - name: RX2 files that can be read later must be added without doing the rest of the pack again
+        run: |
+          & $env:PY scripts\memory_test.py rx2 $env:LIB decode
+          & "$env:APP\SampleCompass.exe" run --root $env:LIB --stage2
+          if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
+          & $env:PY scripts\memory_test.py rx2 $env:LIB check
+          if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
       - name: Too little memory for a full batch must lead to a new process with a smaller one
         run: |
           & $env:PY scripts\memory_test.py forget $env:LIB new

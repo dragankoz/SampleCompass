@@ -92,7 +92,12 @@ def main(argv: list[str] | None = None) -> int:
             failed = 0
             for i, d in enumerate(packs, 1):
                 if not a.redo and (d / NEW_META).exists():
-                    log(f"[{i}/{len(packs)}] {d.name}: already analyzed, skipping")
+                    try:
+                        if not runner.add_rx2(d):
+                            log(f"[{i}/{len(packs)}] {d.name}: already analyzed, skipping")
+                    except Exception as e:  # noqa: BLE001
+                        failed += 1
+                        log(f"  FAILED: {type(e).__name__}: {e}")
                     continue
                 log(f"[{i}/{len(packs)}] {d.name}")
                 try:

@@ -84,7 +84,6 @@ internal sealed class Options
     public string Root = Installed.Here ? Installed.SavedRoot ?? "" : OperatingSystem.IsWindows() ? @"J:\Wav" : "";
     public string? Db;
     public List<string> Packs = [];
-    public List<string> Again = [];  // run: these packs too, although they have results (Guide)
     public bool Force, Stage2, Redo, SelfTest;
     public int Workers = 0;  // set by Parse
     public string Distro = "Ubuntu-26.04";

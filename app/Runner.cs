@@ -33,15 +33,11 @@ internal static class Runner
 
         Console.WriteLine($"== analysis, stage 1, {(direct ? "on this computer" : "in WSL")}");
         var stage1 = new List<List<string>>();
-        void OnePack(string p) =>
-            stage1.Add(["pack", direct ? Path.Combine(root, p) : $"{root}/{p}", "--root", root, "--workers", o.Workers.ToString()]);
         if (o.Packs.Count > 0)
-            o.Packs.ForEach(OnePack);
+            foreach (var p in o.Packs)
+                stage1.Add(["pack", direct ? Path.Combine(root, p) : $"{root}/{p}", "--root", root, "--workers", o.Workers.ToString()]);
         else
-        {
             stage1.Add(["library", "--root", root, "--workers", o.Workers.ToString(), .. o.Redo ? new[] { "--redo" } : []]);
-            if (o.Again.Count > 0 && !o.Redo) o.Again.ForEach(OnePack);
-        }
         foreach (var c in stage1)
             failures += (direct
                 ? Start(NativePython(analyzer), analyzer, ["-m", "sa.cli", .. c])

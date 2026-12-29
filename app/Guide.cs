@@ -148,13 +148,10 @@ internal static class Guide
         }
         var state = Installed.State;
         var todo = Library.PackDirs(root).Where(d => !File.Exists(Path.Combine(d, "metadata.json"))).Select(d => Path.GetFileName(d)!).ToList();
-        List<string> args = ["--root", root], rx2 = [];
+        List<string> args = ["--root", root];
         Console.WriteLine($"\n{todo.Count} of {Library.PackDirs(root).Count()} packs are not analyzed yet.");
         if (RexLib.TryLoad(null) is null && RexCommand.PacksWithout(root) is { Count: > 0 } again)
-        {
-            Console.WriteLine($"RX2 files can be read now. {again.Count} packs were analyzed without theirs: {string.Join(", ", again.Take(5))}{(again.Count > 5 ? ", ..." : "")}");
-            if (Yes("Analyze these packs again, with the RX2 files?", true)) rx2 = again;
-        }
+            Console.WriteLine($"RX2 files can be read now. Those of {again.Count} packs that were analyzed without them are added too: {string.Join(", ", again.Take(5))}{(again.Count > 5 ? ", ..." : "")}");
         if (todo.Count > 1)
         {
             var a = Ask($"Analyze all of them, or first only \"{todo[0]}\" to see how long it takes? [all/one/no]").ToLowerInvariant();
@@ -166,10 +163,8 @@ internal static class Guide
                 ? "Include genre, mood, instruments, lyrics and MIDI?"
                 : "Include genre, mood, instruments, lyrics and MIDI? That is very slow without an NVIDIA card.", state.Device == "nvidia"))
             args.Add("--stage2");
-        var options = Options.Parse([.. args]);
-        options.Again = options.Packs.Count > 0 ? [] : rx2;
         Console.WriteLine("You can close this window at any time. Finished packs stay finished, and lyrics go on where they stopped.\n");
-        var rc = Runner.Run(options);
+        var rc = Runner.Run(Options.Parse([.. args]));
         Console.WriteLine(rc switch
         {
             0 => "\nDone. Your samples can be searched from Claude (choice 3 connects it).",
