@@ -64,6 +64,7 @@ class EffNet:
         meta = json.loads((MODEL_DIR / f"{EFFNET}.json").read_text(encoding="utf-8"))
         self.sess = ort.InferenceSession(str(MODEL_DIR / f"{EFFNET}.onnx"), so, providers=prov)
         self.provider = self.sess.get_providers()[0]
+        self.max_batch = 256 if self.provider == "CUDAExecutionProvider" else 32  # patches; ONNX Runtime keeps the memory of the largest batch
         if device == "cuda" and self.provider != "CUDAExecutionProvider":
             log("  EffNet runs on the CPU: ONNX Runtime could not use CUDA")
         self.inp = self.sess.get_inputs()[0].name
@@ -84,9 +85,10 @@ class EffNet:
             pred = next((c for c in cand if "igmoid" in c), cand[-1])
             self.heads[key] = (hs, hs.get_inputs()[0].name, pred, hm["classes"])
 
-    def run(self, patch_sets: list[np.ndarray], max_batch: int = 256) -> list[tuple[np.ndarray, np.ndarray]]:
+    def run(self, patch_sets: list[np.ndarray], max_batch: int | None = None) -> list[tuple[np.ndarray, np.ndarray]]:
         """Per file: ((n_patches, 1280) embeddings, (n_patches, 400) genre activations)."""
         allp = np.concatenate(patch_sets)
+        max_batch = max_batch or self.max_batch
         embs, preds = [], []
         for i in range(0, len(allp), max_batch):
             b = allp[i:i + max_batch]

@@ -156,6 +156,7 @@ internal static class Guide
             if (a is "one" or "o") args.AddRange(["--pack", todo[0]]);
             else if (a is not ("all" or "a")) return;
         }
+        if (state.Stage2 && Runner.TooSmallForLyrics(state.Device) is { } warning) Console.WriteLine(warning);
         if (state.Stage2 && Yes(state.Device == "nvidia"
                 ? "Include genre, mood, instruments, lyrics and MIDI?"
                 : "Include genre, mood, instruments, lyrics and MIDI? That is very slow without an NVIDIA card.", state.Device == "nvidia"))
@@ -165,11 +166,11 @@ internal static class Guide
         Console.WriteLine(rc switch
         {
             0 => "\nDone. Your samples can be searched from Claude (choice 3 connects it).",
-            Runner.Incomplete => """
+            Runner.Incomplete => $"""
 
-                NOT QUITE DONE: this computer ran out of memory for some samples (the number is in the line INCOMPLETE above).
-                Everything else is finished and can be searched. To do the missed samples, close other programs and choose 1
-                again: finished samples are not done twice.
+                NOT QUITE DONE: this computer ran out of memory for some samples (see INCOMPLETE above).
+                Everything else is finished and can be searched.
+                {Runner.TooSmallForLyrics(state.Device) ?? "To do the missed samples, close other programs and choose 1 again: finished samples are not done twice."}
                 """,
             _ => "\nDone, but something failed: look for FAILED or \"exited with code\" above.",
         });

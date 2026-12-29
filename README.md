@@ -61,6 +61,7 @@ build it from source.
 - An NVIDIA graphics card with a current driver (analysis only; searching doesn't use it)
 - [Git](https://git-scm.com/downloads), the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) and
   [uv](https://github.com/astral-sh/uv#installation), which also installs the right Python
+- 8 GB of memory; without an NVIDIA card, lyrics detection may not work with less.
 - About 10 GB of free disk space, mostly for PyTorch and the models. WSL is not needed.
 - The Claude desktop app or Claude Code, to search the library
 - Your samples in one folder, with each pack in its own folder directly under it, for example `D:\Samples\<pack>\...`.

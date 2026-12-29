@@ -90,9 +90,11 @@ class Whisper:
     def transcribe(self, clips16: list[np.ndarray], max_new_tokens: int = 96) -> list[dict]:
         feats = self.proc.feature_extractor([c.astype(np.float32) for c in clips16], sampling_rate=SR,
                                             return_tensors="pt").input_features.to(self.device, self.dtype)
-        out = self.model.generate(feats, task="transcribe", return_dict_in_generate=True, output_scores=True,
-                                  max_new_tokens=max_new_tokens)
-        self.model.get_encoder().forget()
+        try:
+            out = self.model.generate(feats, task="transcribe", return_dict_in_generate=True, output_scores=True,
+                                      max_new_tokens=max_new_tokens)
+        finally:
+            self.model.get_encoder().forget()
         scores = self.model.compute_transition_scores(out.sequences, out.scores, normalize_logits=True).float().cpu().numpy()
         seqs = out.sequences.cpu().numpy()
         gen = seqs[:, -scores.shape[1]:]
