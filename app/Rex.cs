@@ -90,9 +90,10 @@ internal static unsafe class RexLib
         foreach (var (parent, sub) in places)
         {
             if (!Directory.Exists(parent)) continue;
-            foreach (var dir in Directory.GetDirectories(parent).OrderDescending(StringComparer.OrdinalIgnoreCase))
+            // The parent folder too: that is where someone copying the file by hand may put it.
+            foreach (var dir in Directory.GetDirectories(parent).OrderDescending(StringComparer.OrdinalIgnoreCase).Append(parent))
                 foreach (var name in new[] { "REX Shared Library 64.dll", "REX Shared Library.dll" })
-                    yield return Path.Combine(dir, sub, name);
+                    yield return Path.Combine(dir, dir == parent ? "" : sub, name);
         }
     }
 
