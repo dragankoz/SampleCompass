@@ -1,4 +1,9 @@
-# SampleCompass
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/logo-dark.svg">
+    <img alt="SampleCompass" src="docs/logo/logo-light.svg" width="480">
+  </picture>
+</h1>
 
 **You have a huge sample library, but you don't know what's in it, and Claude can't help you find anything.**
 
