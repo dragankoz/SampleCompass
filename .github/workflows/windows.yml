@@ -190,6 +190,7 @@ jobs:
           & $env:PY scripts\memory_test.py limit 4.7 "$env:APP\SampleCompass.exe" run --root $env:LIB --stage2 | Tee-Object -Variable out
           if ($LASTEXITCODE -notin 0, 3) { throw "exit code $LASTEXITCODE" }
           if (-not ($out -match "trying again with|going on in a new process")) { throw "it didn't start again" }
+          exit 0  # 3 is fine here, but would fail the step
       - name: Far too little memory must be reported, and a later run must finish the work
         run: |
           & $env:PY scripts\memory_test.py forget $env:LIB new
