@@ -70,7 +70,7 @@ internal static class ClaudeConfig
             Save(file, config);
             Console.WriteLine($"Added to {file}");
         }
-        Console.WriteLine("Quit the Claude app completely (right-click its icon near the clock, then Quit) and start it again to use it.");
+        Console.WriteLine("Quit the Claude app completely (" + (OperatingSystem.IsMacOS() ? "Command-Q" : "right-click its icon near the clock, then Quit") + ") and start it again to use it.");
         return 0;
     }
 
@@ -97,12 +97,12 @@ internal static class ClaudeConfig
         return 0;
     }
 
-    /// <summary>claude.exe of Claude Code, or null. An npm installation (claude.cmd) gets the command to run by hand.</summary>
+    /// <summary>The program of Claude Code, or null. On Windows, an npm installation (claude.cmd) gets the command to run by hand.</summary>
     public static string? ClaudeCode()
     {
         var dirs = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
             .Append(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin"));
-        return dirs.SelectMany(d => new[] { "claude.exe", "claude.cmd" }.Select(n => Path.Combine(d.Trim('"'), n)))
+        return dirs.SelectMany(d => (OperatingSystem.IsWindows() ? new[] { "claude.exe", "claude.cmd" } : ["claude"]).Select(n => Path.Combine(d.Trim('"'), n)))
             .FirstOrDefault(File.Exists);
     }
 

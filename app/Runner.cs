@@ -109,7 +109,7 @@ internal static class Runner
     static readonly string[] Env = ["PYTHONUNBUFFERED=1", "HF_HUB_DISABLE_TELEMETRY=1", "TF_CPP_MIN_LOG_LEVEL=3"];
 
     static readonly string SetupScript = OperatingSystem.IsWindows() ? @"scripts\setup-windows.ps1" : "scripts/setup-mac.sh";
-    static readonly string SitePackages = OperatingSystem.IsWindows() ? @"Lib\site-packages" : "lib/python3.14/site-packages";
+    public static readonly string SitePackages = OperatingSystem.IsWindows() ? @"Lib\site-packages" : "lib/python3.14/site-packages";
 
     static string NativePython(string analyzer) => OperatingSystem.IsWindows()
         ? Path.Combine(analyzer, ".venv", "Scripts", "python.exe")

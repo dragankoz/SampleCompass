@@ -1,0 +1,5 @@
+SampleCompass is installed. One step is left: start it to finish the setup.
+
+Press Command-Space, type SampleCompass and press Return. A Terminal window opens and guides you through the rest: it downloads Python, PyTorch and the sound models (several GB), asks for your sample folder and connects Claude.
+
+SampleCompass is in the Applications folder of your home folder. To remove it again, start it and choose Uninstall. Moving the app to the Trash leaves the downloaded files behind.

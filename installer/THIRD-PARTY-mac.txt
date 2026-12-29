@@ -1,0 +1,16 @@
+SampleCompass is free software under the GNU Affero General Public License, version 3 (LICENSE.txt).
+The complete source of this version: https://github.com/dragankoz/SampleCompass/tree/{COMMIT}
+
+Included in the installer
+- .NET 11 runtime and libraries, Microsoft.Data.Sqlite, ONNX Runtime (Microsoft): MIT. https://github.com/dotnet, https://github.com/microsoft/onnxruntime
+- Model Context Protocol C# SDK: Apache-2.0. https://github.com/modelcontextprotocol/csharp-sdk
+- SQLitePCLRaw: Apache-2.0. SQLite: public domain.
+- tools/uv (Astral): MIT or Apache-2.0. https://github.com/astral-sh/uv
+- analyzer/sa/ml/mert: model code of MERT-v1-95M, under its authors' terms. https://huggingface.co/m-a-p/MERT-v1-95M
+
+Downloaded from their authors on the first start, each under its own terms
+- Python, PyTorch, Essentia (AGPL-3.0) and the other Python packages listed in analyzer/requirements-*.txt
+- fpcalc (Chromaprint): https://github.com/acoustid/chromaprint
+- CLAP: https://huggingface.co/laion/larger_clap_music_and_speech
+- Full setup: MERT-v1-95M; Whisper large-v3-turbo; the Essentia models (https://essentia.upf.edu/models.html) and the ADTOF weights,
+  CC BY-NC-SA 4.0, non-commercial use only; ADTOF-pytorch (https://github.com/xavriley/ADTOF-pytorch), which states no licence.

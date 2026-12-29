@@ -18,13 +18,15 @@ internal static class Program
           SampleCompass serve [--root J:\Wav] [--db PATH] [--selftest]
               MCP server (stdio) for searching the index. --selftest checks the CLAP text model and exits.
 
-        Only in the installed program (Windows); without a command it opens a window that guides you through all of it:
+        Only in the installed program; without a command it opens a window that guides you through all of it:
           SampleCompass setup [--stage2] [--device nvidia|cpu]
               Download Python, PyTorch and the models. --stage2 adds the models for genre, lyrics and MIDI.
           SampleCompass connect [--root PATH] [--force]
               Add the MCP server to the Claude desktop app. --force replaces an entry of another program.
           SampleCompass disconnect
               Remove it again. The uninstaller does this, with --force to also stop this program's other processes.
+          SampleCompass uninstall
+              Mac only: remove the program and everything setup downloaded. The results next to your samples stay.
 
         Options:
           --backend NAME    where the analyzer runs: wsl (default on Windows when built from source) or native, which
@@ -38,11 +40,11 @@ internal static class Program
 
     static int Main(string[] args)
     {
-        // 'guide' by name also accepts piped answers, for the test in .github/workflows/windows.yml.
+        // 'guide' by name also accepts piped answers, for the test in .github/workflows/windows.yml and mac-installer.yml.
         if (Installed.Here && (args is ["guide"] || args.Length == 0 && !Console.IsInputRedirected))
         {
             Console.OutputEncoding = System.Text.Encoding.UTF8;
-            if (!Console.IsInputRedirected) Console.InputEncoding = System.Text.Encoding.Unicode;  // any character in a typed path
+            if (OperatingSystem.IsWindows() && !Console.IsInputRedirected) Console.InputEncoding = System.Text.Encoding.Unicode;  // any character in a typed path
             return Guide.Run();
         }
         if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
@@ -53,12 +55,13 @@ internal static class Program
         try
         {
             var command = args[0].ToLowerInvariant();
-            var o = Options.Parse(args.Skip(1).ToArray(), needRoot: !(command is "setup" or "disconnect" || args.Contains("--selftest")));
+            var o = Options.Parse(args.Skip(1).ToArray(), needRoot: !(command is "setup" or "disconnect" or "uninstall" || args.Contains("--selftest")));
             return command switch
             {
                 "setup" => Setup.Run(o),
                 "connect" => ClaudeConfig.Connect(o.Root, _ => o.Force),
                 "disconnect" => ClaudeConfig.Disconnect(stopPrograms: o.Force),
+                "uninstall" => MacUninstall.Run(),
                 "rex" => RexCommand.Run(o),
                 "index" => Indexer.Run(o),
                 "run" => Runner.Run(o),
