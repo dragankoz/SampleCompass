@@ -17,7 +17,7 @@ find "$payload" \( -name '*.pdb' -o -name '*.dSYM' -o -name clap_text.onnx \) -p
 
 # Files of this repository, only those in git: no downloaded code or models
 git ls-files -z -- analyzer/sa analyzer/models analyzer/.python-version analyzer/scripts/export_clap_text.py \
-    scripts/fetch_adtof.py scripts/fetch_essentia_models.py | while IFS= read -r -d '' f; do
+    scripts/_download.py scripts/fetch_adtof.py scripts/fetch_essentia_models.py | while IFS= read -r -d '' f; do
     mkdir -p "$payload/$(dirname "$f")"
     cp "$f" "$payload/$f"
 done

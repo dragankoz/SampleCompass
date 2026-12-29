@@ -4,11 +4,10 @@ That repository has no licence, so its files are not part of this one. Each file
 reviewed; nothing is written if one differs. Run once per clone, with any Python 3: python scripts/fetch_adtof.py
 """
 import hashlib
-import http.client
 import sys
-import time
-import urllib.request
 from pathlib import Path
+
+from _download import download
 
 COMMIT = "85c192e78f716ea0b111cc8a5ee4a8f6a3a4f8a9"
 BASE = f"https://raw.githubusercontent.com/xavriley/ADTOF-pytorch/{COMMIT}/src/adtof_pytorch/"
@@ -26,19 +25,6 @@ def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def download(url: str) -> bytes:
-    for wait in (5, 20, 60, None):  # a busy server often answers a little later
-        try:
-            with urllib.request.urlopen(url, timeout=60) as r:
-                return r.read()
-        except (OSError, http.client.HTTPException) as e:
-            if wait is None or getattr(e, "code", 500) in (403, 404):
-                raise
-            print(f"{url}: {e}; trying again in {wait} s", file=sys.stderr, flush=True)
-            time.sleep(wait)
-    raise AssertionError
-
-
 def main() -> int:
     todo = {}
     for name, (folder, digest) in FILES.items():
@@ -46,6 +32,8 @@ def main() -> int:
         if target.exists() and sha256(target.read_bytes()) == digest:
             continue
         data = download(BASE + name)
+        if data is None:
+            return 1
         if sha256(data) != digest:
             print(f"{BASE + name} is not the reviewed version; nothing was written", file=sys.stderr)
             return 1

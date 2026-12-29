@@ -4,7 +4,7 @@ name: Mac installer
 on:
   workflow_dispatch:
   push:
-    paths: ["app/**", "analyzer/**", "installer/build-mac.sh", "installer/THIRD-PARTY-mac.txt", "installer/mac/**", "scripts/fetch_*.py", "scripts/smoke_test.py", "scripts/memory_test.py", ".github/workflows/mac-installer.yml"]
+    paths: ["app/**", "analyzer/**", "installer/build-mac.sh", "installer/THIRD-PARTY-mac.txt", "installer/mac/**", "scripts/fetch_*.py", "scripts/_download.py", "scripts/smoke_test.py", "scripts/memory_test.py", ".github/workflows/mac-installer.yml"]
 permissions:
   contents: read
 concurrency:
