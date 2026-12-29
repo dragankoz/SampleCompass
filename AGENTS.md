@@ -24,7 +24,9 @@ owner's existing installation, which stays in use until this one replaces it.
   `mac.yml` runs it on GitHub's Macs. Never put real samples in the repository or in a workflow.
 - The search filters from SampleIndex PR #1 (decay, brightness, tuning) are included.
 - RX2 files met without the REX library get the error `RX2 not decoded` in `metadata.json`. Once they are decoded, the next
-  `run` adds just those (`PackRunner.add_rx2`) and notes `stage2_missing`, so stage 2 also does only them.
+  `run` adds just those (`PackRunner.update`) and notes `stage2_missing`, so stage 2 also does only them.
+- `run` also compares finished packs with the size and date of each file in `metadata.json`: new and changed files are
+  analyzed, removed ones are dropped, the rest stays as it is. `--redo` or `--pack` analyzes from scratch.
 
 ## Windows installer
 

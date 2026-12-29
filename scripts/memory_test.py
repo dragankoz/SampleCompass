@@ -5,8 +5,9 @@
   python scripts/memory_test.py check <folder>                 every sample must have all its results
   python scripts/memory_test.py forget <folder> old|new        make it look as if Whisper had run out of memory, noted
                                                                the way installer 0.1.0 did, or as now for 5 samples
-  python scripts/memory_test.py rx2 <folder> make|decode|check  a pack whose RX2 files can only be read later. "decode"
-                                                               writes what the REX library would have (no real RX2 files)
+  python scripts/memory_test.py rx2 <folder> make|decode|check|edit|check-edit  a pack whose RX2 files can only be read later. "decode"
+                                                               writes what the REX library would have (no real RX2 files);
+                                                               "edit" adds, replaces and removes a file
 
 Run it with the analyzer's Python.
 """
@@ -112,22 +113,38 @@ def rx2(root: Path, step: str) -> int:
             sf.write(out / f"{n}.wav", sounds[n].astype(np.float32), 44100, subtype="FLOAT")
             (out / f"{n}.json").write_text(json.dumps({"tempo": 120.0, "slices": 8, "beats": 8, "time_signature": "4/4", "bit_depth": 16}))
         return 0
+    if step == "edit":
+        copy.write_bytes((d / "metadata.json").read_bytes())
+        sf.write(d / "pad 4.wav", sounds["bass loop"].astype(np.float32) * 0.5, 44100, subtype="PCM_16")
+        sf.write(d / "bass loop.wav", np.tile(sounds["bass loop"], 2).astype(np.float32), 44100, subtype="PCM_16")
+        (d / "drum loop 2.rx2").unlink()
+        return 0
     old, new = (json.loads(p.read_text(encoding="utf-8")) for p in (copy, d / "metadata.json"))
     before, after = ({r["path"]: r for r in m["samples"]} for m in (old, new))
     problems = [f"{p}: {r.get('error') or r.get('stage2_missing') or r.get('stage2_errors')}" for p, r in after.items()
                 if r.get("error") or r.get("stage2_missing") or r.get("stage2_errors")]
+    for r in (*before.values(), *after.values()):
+        r.get("ml", {}).pop("duplicates", None)  # may rightly change when other files come and go
     wav = f"{RX2_PACK}\\bass loop.wav"
-    if before[wav] != after[wav]:
+    if step == "check-edit":
+        added, gone, kept = f"{RX2_PACK}\\pad 4.wav", f"{RX2_PACK}\\drum loop 2.rx2", f"{RX2_PACK}\\vocal loop 3.rx2"
+        if set(after) != {*before, added} - {gone}:
+            problems.append(f"files: {sorted(before)} before, {sorted(after)} after")
+        if before[kept] != after[kept]:
+            problems.append("an unchanged file was analyzed again")
+        if after[wav]["technical"]["duration_s"]["value"] != 8.0:
+            problems.append("the replaced file was not analyzed again")
+    elif before[wav] != after[wav]:
         problems.append("the WAV was analyzed again")
-    if set(before) != set(after) or sum("error" in r for r in before.values()) != len(names):
+    elif set(before) != set(after) or sum("error" in r for r in before.values()) != len(names):
         problems.append(f"files: {sorted(before)} before, {sorted(after)} after")
     problems += [f"{p}: no tempo from the RX2 file" for p, r in after.items()
-                 if p != wav and (r.get("metadata", {}).get("bpm") or {}).get("value") != 120]
+                 if p.endswith(".rx2") and (r.get("metadata", {}).get("bpm") or {}).get("value") != 120]
     for model in ("clap", "effnet", "mert"):
         ids = json.loads((root / "_analysis" / "embeddings" / RX2_PACK / f"{model}.ids.json").read_text(encoding="utf-8"))["ids"]
         if set(ids) != {r["id"] for r in after.values()}:
             problems.append(f"{model}: {len(ids)} embeddings for {len(after)} files")
-    print("\n".join(problems) or f"the {len(names)} RX2 files were added, the WAV is unchanged")
+    print("\n".join(problems) or "only the files that needed it were analyzed")
     return 1 if problems else 0
 
 

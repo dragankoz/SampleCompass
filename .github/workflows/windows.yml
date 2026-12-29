@@ -177,6 +177,13 @@ jobs:
           if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
           & $env:PY scripts\memory_test.py rx2 $env:LIB check
           if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
+      - name: Added, replaced and removed files of a finished pack must be noticed
+        run: |
+          & $env:PY scripts\memory_test.py rx2 $env:LIB edit
+          & "$env:APP\SampleCompass.exe" run --root $env:LIB --stage2
+          if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
+          & $env:PY scripts\memory_test.py rx2 $env:LIB check-edit
+          if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
       - name: Too little memory for a full batch must lead to a new process with a smaller one
         run: |
           & $env:PY scripts\memory_test.py forget $env:LIB new

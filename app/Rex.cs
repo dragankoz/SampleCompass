@@ -306,9 +306,8 @@ internal static class RexCommand
             if ((done + failed) % 200 == 0) Console.WriteLine($"  {done + failed + skipped}/{files.Count}  {sw.Elapsed:mm\\:ss}");
         }
         Console.WriteLine($"decoded {done}, up to date {skipped}, failed {failed}  in {sw.Elapsed:mm\\:ss}");
-        // Without --pack, stage 1 adds RX2 files that it could not read before, but not files new to a finished pack.
-        var without = o.Backend == "native" ? PacksWithout(o.Root) : [];  // the analyzer in WSL may be an older one
-        var redo = o.Packs.Count > 0 || o.Redo ? [] : newlyDecoded.Except(without, StringComparer.OrdinalIgnoreCase)
+        // Stage 1 here notices new and changed files itself (PackRunner.update), but the analyzer in WSL may be an older one.
+        var redo = o.Packs.Count > 0 || o.Redo || o.Backend == "native" ? [] : newlyDecoded
             .Where(p => File.Exists(Path.Combine(o.Root, p, "metadata.json"))).ToList();
         if (redo.Count > 0)
             Console.WriteLine($"These packs were analyzed before and have new or changed RX2 files. To add those files, run them again with: "

@@ -46,7 +46,7 @@ def main(argv: list[str] | None = None) -> int:
     lib = sub.add_parser("library", help="analyze every pack folder under the root")
     lib.add_argument("--root", default=DEFAULT_ROOT)
     lib.add_argument("--workers", type=int, default=16)
-    lib.add_argument("--redo", action="store_true", help="re-analyze packs that already have metadata.json")
+    lib.add_argument("--redo", action="store_true", help="analyze everything from scratch, not only new and changed files")
     lib.add_argument("--stage2", action="store_true",
                      help="then run stage 2 in .venv-s2 on the same packs (skips packs that have it, unless --redo)")
     lib.add_argument("--only", nargs="*", help="pack folder names to include")
@@ -93,8 +93,8 @@ def main(argv: list[str] | None = None) -> int:
             for i, d in enumerate(packs, 1):
                 if not a.redo and (d / NEW_META).exists():
                     try:
-                        if not runner.add_rx2(d):
-                            log(f"[{i}/{len(packs)}] {d.name}: already analyzed, skipping")
+                        if not runner.update(d):
+                            log(f"[{i}/{len(packs)}] {d.name}: already analyzed, no changes")
                     except Exception as e:  # noqa: BLE001
                         failed += 1
                         log(f"  FAILED: {type(e).__name__}: {e}")
