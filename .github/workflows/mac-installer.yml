@@ -100,6 +100,17 @@ jobs:
           sleep 3
           perl -e 'alarm 20; exec @ARGV' osascript -e 'tell application "Terminal" to get contents of window 1' || true
           pkill -f "SampleCompass/SampleCompass"
+      - name: Look at the icon and the installer window (temporary)
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          iconutil -c iconset "$HOME/Applications/SampleCompass.app/Contents/Resources/SampleCompass.icns" -o icon.iconset; ls icon.iconset
+          pkill Terminal || true
+          cp setup/*.pkg look.pkg; xattr -c look.pkg
+          open "$HOME/Applications"; sleep 4; open -a Installer look.pkg; sleep 15
+          screencapture -x screen.png; sips -Z 1100 -s format jpeg -s formatOptions 60 screen.png --out screen.jpg
+          echo "JPEG-BEGIN"; base64 -b 200 -i screen.jpg; echo "JPEG-END"
+          pkill Installer || true
       - name: Basic setup
         run: |
           time "$APP/SampleCompass" setup
