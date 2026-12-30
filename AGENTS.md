@@ -40,6 +40,9 @@ owner's existing installation, which stays in use until this one replaces it.
 - Without an NVIDIA card, `Runner.Stage2Here` runs lyrics detection (Whisper) in a process of its own after the other models,
   and in a new one when memory runs out, because Windows gets all memory back only from a process that ended. The exit codes
   are at the top of `stage2.py`. The `memory` job in `windows.yml` tests this with a memory limit.
+- The installer must not start the program (`[Run]`): it would inherit Setup's RedirectionGuard, and uv can't use its Python
+  folder link then (error 448). GitHub's machines and Windows Sandbox don't show this, because there everything runs as
+  administrator. `installer/test-as-user.ps1`, run by `windows.yml`, tests the installer as an ordinary user.
 - `app/Guide.cs` is the window the Start menu opens; `SampleCompass guide` runs the same with piped answers, for tests.
 - Never bundle the REX library, the models or ADTOF's code. Ask the owner before publishing a release.
 
