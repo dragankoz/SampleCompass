@@ -36,12 +36,12 @@ internal static class ClaudeConfig
 
     static void Save(string file, JsonObject o)
     {
-        if (File.Exists(file)) File.Copy(file, file + ".before-samplecompass", overwrite: true);
+        if (File.Exists(file)) File.Copy(file, file + ".before-samplekompass", overwrite: true);
         File.WriteAllText(file, o.ToJsonString(Json.Indented));
     }
 
-    static bool IsOurs(JsonNode? entry) =>
-        string.Equals((entry as JsonObject)?["command"]?.ToString(), Exe, StringComparison.OrdinalIgnoreCase);
+    static bool IsOurs(JsonNode? entry) => (entry as JsonObject)?["command"]?.ToString() is { } command
+        && new[] { Exe, Path.Combine(Installed.Home, Installed.OldName + ".exe") }.Contains(command, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Adds the server to the Claude app. confirmReplace is asked before an entry of another program is replaced.</summary>
     public static int Connect(string root, Func<string, bool> confirmReplace)

@@ -1,4 +1,4 @@
-# Builds installer\output\SampleCompass-Setup-<version>.exe on Windows. Needs the .NET 11 SDK, Visual Studio or its Build
+# Builds installer\output\SampleKompass-Setup-<version>.exe on Windows. Needs the .NET 11 SDK, Visual Studio or its Build
 # Tools with C++ (for Microsoft's redistributable runtime files), Inno Setup 6.3 or later and Git.
 $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -49,6 +49,6 @@ Copy-Item "$($crt.FullName)\*.dll" $payload
 # MaxTail: the longest path inside a finished installation; 160 in the first test (.github/workflows/windows.yml prints it)
 $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
 if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
-& $iscc /Qp /DMaxTail=170 "$PSScriptRoot\SampleCompass.iss"
+& $iscc /Qp /DMaxTail=170 "$PSScriptRoot\SampleKompass.iss"
 if ($LASTEXITCODE) { throw "Inno Setup failed" }
 Get-ChildItem "$PSScriptRoot\output"

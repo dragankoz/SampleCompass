@@ -345,9 +345,9 @@ internal static class RexCommand
     }
 
     const string HowToGet = """
-          RX2 files are read with Reason Studios' REX library, which SampleCompass may not include. The free Kontakt 8
+          RX2 files are read with Reason Studios' REX library, which SampleKompass may not include. The free Kontakt 8
           Player from Native Instruments installs it: https://www.native-instruments.com/products/kontakt-player
-          Ableton Live Standard and Suite come with it too. SampleCompass then finds the library by itself. If you have
+          Ableton Live Standard and Suite come with it too. SampleKompass then finds the library by itself. If you have
           the 64-bit "REX Shared Library.dll" somewhere else, add --rex-dll "<path to the file>".
         """;
 

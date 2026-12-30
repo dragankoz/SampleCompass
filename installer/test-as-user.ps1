@@ -8,7 +8,7 @@ $env:APPDATA = [Environment]::GetFolderPath("ApplicationData")
 $env:TEMP = $env:TMP = "$local\Temp"
 $env:PATH = "C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0"
 New-Item -ItemType Directory -Force $env:TEMP | Out-Null
-$app = "$local\Programs\SampleCompass"
+$app = "$local\Programs\SampleKompass"
 
 $me = New-Object Security.Principal.WindowsPrincipal ([Security.Principal.WindowsIdentity]::GetCurrent())
 "user $env:USERPROFILE, in $app"
@@ -21,13 +21,13 @@ function Install {
 }
 function Program {
     # cmd joins the two outputs; Windows PowerShell would take a line on the error output for a failure
-    cmd /c "`"`"$app\SampleCompass.exe`" $args 2>&1`""
-    if ($LASTEXITCODE) { throw "SampleCompass $args`: exit code $LASTEXITCODE" }
+    cmd /c "`"`"$app\SampleKompass.exe`" $args 2>&1`""
+    if ($LASTEXITCODE) { throw "SampleKompass $args`: exit code $LASTEXITCODE" }
 }
 
 Install
-if (Get-Process SampleCompass -ErrorAction SilentlyContinue) { throw "the installer started the program" }
-if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\SampleCompass.lnk")) { throw "not in the Start menu" }
+if (Get-Process SampleKompass -ErrorAction SilentlyContinue) { throw "the installer started the program" }
+if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\SampleKompass.lnk")) { throw "not in the Start menu" }
 Program setup
 Program serve --selftest
 "links: " + ((Get-ChildItem "$app\python" | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }).Name -join ", ")

@@ -7,6 +7,7 @@ on:
     paths: ["app/**", "analyzer/**", "installer/**", "scripts/fetch_*.py", "scripts/_download.py", "scripts/smoke_test.py", "scripts/memory_test.py", "native/essentia-helper/bin/**", ".github/workflows/windows.yml"]
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: windows-${{ github.ref }}
   cancel-in-progress: true
@@ -27,7 +28,7 @@ jobs:
         run: installer\build.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: SampleCompass-Setup
+          name: SampleKompass-Setup
           path: installer/output/*.exe
           compression-level: 0
           if-no-files-found: error
@@ -41,13 +42,13 @@ jobs:
         shell: powershell
     env:
       # a space and a letter outside English, as in many Windows user names
-      APP: C:\Test Földer\SampleCompass
+      APP: C:\Test Földer\SampleKompass
       LIB: C:\lib
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: SampleCompass-Setup
+          name: SampleKompass-Setup
           path: setup
       - name: Take away what a new Windows does not have
         run: |
@@ -70,23 +71,23 @@ jobs:
       - name: First window, closed without a setup
         run: |
           "n", "n", "0" | Set-Content answers.txt -Encoding ascii
-          cmd /c "`"$env:APP\SampleCompass.exe`" guide < answers.txt" | Tee-Object -Variable out
+          cmd /c "`"$env:APP\SampleKompass.exe`" guide < answers.txt" | Tee-Object -Variable out
           if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
-          $v = ([xml](Get-Content app\SampleCompass.csproj)).Project.PropertyGroup.Version | Where-Object { $_ }
-          if ("$($out[0])".Trim() -ne "SampleCompass $v") { throw "the version is not in the heading: $($out[0])" }
+          $v = ([xml](Get-Content app\SampleKompass.csproj)).Project.PropertyGroup.Version | Where-Object { $_ }
+          if ("$($out[0])".Trim() -ne "SampleKompass $v") { throw "the version is not in the heading: $($out[0])" }
           if ($out -match "[{}]" -or -not ($out -match "very slow without an NVIDIA card")) { throw "a text was not filled in" }
       - name: Basic setup, asking for NVIDIA (must fall back to the processor)
         run: |
-          & "$env:APP\SampleCompass.exe" setup --device nvidia
+          & "$env:APP\SampleKompass.exe" setup --device nvidia
           if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
           $s = Get-Content "$env:APP\setup.json" -Raw | ConvertFrom-Json; $s
           if ($s.Device -ne "cpu" -or -not $s.Basic) { throw "unexpected state" }
           "disk after the basic setup: {0:N0} MB" -f ((Get-ChildItem $env:APP -Recurse -File -Force | Measure-Object Length -Sum).Sum / 1MB)
-          & "$env:APP\SampleCompass.exe" serve --selftest
+          & "$env:APP\SampleKompass.exe" serve --selftest
           if ($LASTEXITCODE) { throw "selftest" }
       - name: Full setup
         run: |
-          & "$env:APP\SampleCompass.exe" setup --stage2
+          & "$env:APP\SampleKompass.exe" setup --stage2
           if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
           $all = Get-ChildItem $env:APP -Recurse -File -Force
           "disk after the full setup: {0:N0} MB" -f (($all | Measure-Object Length -Sum).Sum / 1MB)
@@ -100,25 +101,25 @@ jobs:
           '{"theme":"dark","mcpServers":{"other":{"command":"x.exe"}}}' | Set-Content "$env:APPDATA\Claude\claude_desktop_config.json"
           # folder, use it, analyze all, with stage 2, connect, close
           "2", "C:\Windows", $env:LIB, "y", "1", "all", "y", "3", "0" | Set-Content answers.txt -Encoding ascii
-          cmd /c "`"$env:APP\SampleCompass.exe`" guide < answers.txt"
+          cmd /c "`"$env:APP\SampleKompass.exe`" guide < answers.txt"
           if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
           $c = Get-Content "$env:APPDATA\Claude\claude_desktop_config.json" -Raw -Encoding utf8 | ConvertFrom-Json
           $c | ConvertTo-Json -Depth 5
           if ($c.theme -ne "dark" -or $c.mcpServers.other.command -ne "x.exe") { throw "other settings were lost" }
-          if ($c.mcpServers.'sample-library'.command -ne "$env:APP\SampleCompass.exe") { throw "not connected" }
+          if ($c.mcpServers.'sample-library'.command -ne "$env:APP\SampleKompass.exe") { throw "not connected" }
       - name: Check the results
         run: |
-          & "$env:APP\analyzer\.venv\Scripts\python.exe" scripts\smoke_test.py check $env:LIB "$env:APP\SampleCompass.exe"
+          & "$env:APP\analyzer\.venv\Scripts\python.exe" scripts\smoke_test.py check $env:LIB "$env:APP\SampleKompass.exe"
           if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
       - name: Install again over it (an update keeps the downloads)
         run: |
           $p = Start-Process (Get-ChildItem setup\*.exe).FullName "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait -PassThru
           if ($p.ExitCode) { throw "installer exit code $($p.ExitCode)" }
           $t = Get-Date
-          & "$env:APP\SampleCompass.exe" setup --stage2
+          & "$env:APP\SampleKompass.exe" setup --stage2
           if ($LASTEXITCODE -or ((Get-Date) - $t).TotalSeconds -gt 30) { throw "setup started over" }
           "4", "0" | Set-Content answers.txt -Encoding ascii
-          cmd /c "`"$env:APP\SampleCompass.exe`" guide < answers.txt" | Tee-Object -Variable out
+          cmd /c "`"$env:APP\SampleKompass.exe`" guide < answers.txt" | Tee-Object -Variable out
           if ($LASTEXITCODE -or -not ($out -match "Everything works") -or -not ($out -match "RX2 support: no")) { throw "the check of the installation" }
       - name: Uninstall
         run: |
@@ -141,7 +142,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: SampleCompass-Setup
+          name: SampleKompass-Setup
           path: setup
       - name: As an ordinary user
         run: |
@@ -167,20 +168,20 @@ jobs:
       run:
         shell: powershell
     env:
-      APP: C:\SampleCompass
+      APP: C:\SampleKompass
       LIB: C:\lib
-      PY: C:\SampleCompass\analyzer\.venv\Scripts\python.exe
+      PY: C:\SampleKompass\analyzer\.venv\Scripts\python.exe
       SA_MEMORY: 1
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: SampleCompass-Setup
+          name: SampleKompass-Setup
           path: setup
       - name: Install and set up
         run: |
           Start-Process (Get-ChildItem setup\*.exe).FullName "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=$env:APP" -Wait
-          & "$env:APP\SampleCompass.exe" setup --stage2
+          & "$env:APP\SampleKompass.exe" setup --stage2
           if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
       - name: Make the test pack
         run: |
@@ -190,7 +191,7 @@ jobs:
           if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
       - name: Analyze with 6 GB
         run: |
-          & $env:PY scripts\memory_test.py limit 6 "$env:APP\SampleCompass.exe" run --root $env:LIB --stage2 | Tee-Object -Variable out
+          & $env:PY scripts\memory_test.py limit 6 "$env:APP\SampleKompass.exe" run --root $env:LIB --stage2 | Tee-Object -Variable out
           if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
           if (-not ($out -match "NOT ANALYZED: 3 RX2 files")) { throw "the skipped RX2 files are not mentioned" }
       - name: Check
@@ -202,7 +203,7 @@ jobs:
           foreach ($how in "new", "old") {
             & $env:PY scripts\memory_test.py forget $env:LIB $how
             if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
-            & $env:PY scripts\memory_test.py limit 6 "$env:APP\SampleCompass.exe" run --root $env:LIB --stage2
+            & $env:PY scripts\memory_test.py limit 6 "$env:APP\SampleKompass.exe" run --root $env:LIB --stage2
             if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
             & $env:PY scripts\memory_test.py check $env:LIB
             if ($LASTEXITCODE) { throw "samples were missed" }
@@ -210,14 +211,14 @@ jobs:
       - name: RX2 files that can be read later must be added without doing the rest of the pack again
         run: |
           & $env:PY scripts\memory_test.py rx2 $env:LIB decode
-          & "$env:APP\SampleCompass.exe" run --root $env:LIB --stage2
+          & "$env:APP\SampleKompass.exe" run --root $env:LIB --stage2
           if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
           & $env:PY scripts\memory_test.py rx2 $env:LIB check
           if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
       - name: Added, replaced and removed files of a finished pack must be noticed
         run: |
           & $env:PY scripts\memory_test.py rx2 $env:LIB edit
-          & "$env:APP\SampleCompass.exe" run --root $env:LIB --stage2
+          & "$env:APP\SampleKompass.exe" run --root $env:LIB --stage2
           if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
           & $env:PY scripts\memory_test.py rx2 $env:LIB check-edit
           if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
@@ -226,7 +227,7 @@ jobs:
           SA_TEST_WHISPER: "2,1"  # simulated: real limits stop it at a different point each time
         run: |
           & $env:PY scripts\memory_test.py forget $env:LIB new
-          & $env:PY scripts\memory_test.py limit 6 "$env:APP\SampleCompass.exe" run --root $env:LIB --stage2 | Tee-Object -Variable out
+          & $env:PY scripts\memory_test.py limit 6 "$env:APP\SampleKompass.exe" run --root $env:LIB --stage2 | Tee-Object -Variable out
           if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
           if (-not ($out -match "trying again with 2") -or @($out -match "going on in a new process").Count -ne 2) { throw "it didn't start again as expected" }
           & $env:PY scripts\memory_test.py check $env:LIB
@@ -234,11 +235,89 @@ jobs:
       - name: Far too little memory must be reported, and a later run must finish the work
         run: |
           & $env:PY scripts\memory_test.py forget $env:LIB new
-          & $env:PY scripts\memory_test.py limit 3 "$env:APP\SampleCompass.exe" run --root $env:LIB --stage2
+          & $env:PY scripts\memory_test.py limit 3 "$env:APP\SampleKompass.exe" run --root $env:LIB --stage2
           if ($LASTEXITCODE -ne 3) { throw "exit code $LASTEXITCODE, expected 3" }
           & $env:PY scripts\memory_test.py check $env:LIB
           if (-not $LASTEXITCODE) { throw "nothing was missed, so this tested nothing" }
-          & $env:PY scripts\memory_test.py limit 6 "$env:APP\SampleCompass.exe" run --root $env:LIB --stage2
+          & $env:PY scripts\memory_test.py limit 6 "$env:APP\SampleKompass.exe" run --root $env:LIB --stage2
           if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
           & $env:PY scripts\memory_test.py check $env:LIB
           if ($LASTEXITCODE) { throw "samples were missed" }
+
+  upgrade:
+    # Temporary: the real 0.1.5 (SampleCompass), set up, connected and used, is updated by this version
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: powershell
+    env:
+      APP: C:\audio\SampleCompass
+      LIB: C:\lib
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: SampleKompass-Setup
+          path: new
+      - uses: actions/download-artifact@v4
+        with:
+          name: SampleCompass-Setup
+          path: old
+          run-id: 52484969162
+          github-token: ${{ github.token }}
+      - name: 0.1.5, set up, with an analyzed pack, connected to Claude
+        run: |
+          $p = Start-Process (Get-ChildItem old\*.exe).FullName "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=$env:APP" -Wait -PassThru
+          if ($p.ExitCode) { throw "installer exit code $($p.ExitCode)" }
+          Get-Process SampleCompass -ErrorAction SilentlyContinue | Stop-Process -Force
+          & "$env:APP\SampleCompass.exe" setup
+          if ($LASTEXITCODE) { throw "setup" }
+          & "$env:APP\analyzer\.venv\Scripts\python.exe" scripts\smoke_test.py make $env:LIB
+          New-Item -ItemType Directory "$env:APPDATA\Claude" -Force | Out-Null
+          "2", $env:LIB, "y", "1", "all", "3", "0" | Set-Content answers.txt -Encoding ascii
+          cmd /c "`"$env:APP\SampleCompass.exe`" guide < answers.txt"
+          Get-Content "$env:LOCALAPPDATA\SampleCompass\settings.json", "$env:APPDATA\Claude\claude_desktop_config.json"
+          Get-FileHash (Get-ChildItem $env:LIB -Recurse -File -Filter metadata.json).FullName | Select-Object Path, Hash | Export-Csv before.csv
+      - name: Update to this version
+        run: |
+          $p = Start-Process (Get-ChildItem new\*.exe).FullName "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=setup.log" -Wait -PassThru
+          if ($p.ExitCode) { Get-Content setup.log -Tail 40; throw "installer exit code $($p.ExitCode)" }
+          Get-ChildItem $env:APP -Filter Sample*
+          if (-not (Test-Path "$env:APP\SampleKompass.exe")) { throw "not installed in the old folder" }
+          foreach ($f in "dll", "deps.json", "runtimeconfig.json") { if (Test-Path "$env:APP\SampleCompass.$f") { throw "old $f left" } }
+          $menu = "Microsoft\Windows\Start Menu\Programs"
+          $links = Get-ChildItem "$env:APPDATA\$menu", "$env:ProgramData\$menu" -Recurse -Filter Sample*.lnk; $links.FullName
+          if (@($links).Count -ne 1 -or $links[0].Name -ne "SampleKompass.lnk") { throw "Start menu" }
+          $u = @(Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*, HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object { $_.DisplayName -match "Sample[CK]ompass" })
+          $u.DisplayName
+          if ($u.Count -ne 1 -or $u[0].DisplayName -notmatch "SampleKompass") { throw "installed programs" }
+      - name: Setup, results and the connection made by 0.1.5 must still work
+        run: |
+          $t = Get-Date
+          & "$env:APP\SampleKompass.exe" setup
+          if ($LASTEXITCODE -or ((Get-Date) - $t).TotalSeconds -gt 30) { throw "setup started over" }
+          $s = (Get-Content "$env:APPDATA\Claude\claude_desktop_config.json" -Raw | ConvertFrom-Json).mcpServers.'sample-library'
+          if ($s.command -ne "$env:APP\SampleCompass.exe") { throw "unexpected: $($s.command)" }
+          & "$env:APP\analyzer\.venv\Scripts\python.exe" scripts\smoke_test.py check $env:LIB $s.command
+          if ($LASTEXITCODE) { throw "search through the old name" }
+          "1", "0" | Set-Content answers.txt -Encoding ascii
+          cmd /c "`"$env:APP\SampleKompass.exe`" guide < answers.txt" | Tee-Object -Variable out
+          if (-not ($out -match "Sample folder: C:\\lib") -or -not ($out -match "0 of \d+ packs are not analyzed")) { throw "settings or results lost" }
+          foreach ($b in Import-Csv before.csv) { if ((Get-FileHash $b.Path).Hash -ne $b.Hash) { throw "changed: $($b.Path)" } }
+      - name: Connecting again takes the new name without a question
+        run: |
+          $f = "$env:APPDATA\Claude\claude_desktop_config.json"; Copy-Item $f keep.json
+          "3", "0" | Set-Content answers.txt -Encoding ascii
+          cmd /c "`"$env:APP\SampleKompass.exe`" guide < answers.txt"
+          if ((Get-Content $f -Raw | ConvertFrom-Json).mcpServers.'sample-library'.command -ne "$env:APP\SampleKompass.exe") { throw "not replaced" }
+          Copy-Item keep.json $f -Force
+      - name: Uninstall, still connected under the old name
+        run: |
+          Start-Process "$env:APP\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait
+          Start-Sleep 5
+          if (Test-Path $env:APP) { Get-ChildItem $env:APP -Recurse | Select-Object -First 20 FullName; throw "files left behind" }
+          if (Test-Path "$env:LOCALAPPDATA\SampleCompass") { throw "old settings left" }
+          if ((Get-Content "$env:APPDATA\Claude\claude_desktop_config.json" -Raw | ConvertFrom-Json).mcpServers.'sample-library') { throw "still connected" }
+          if (-not (Test-Path "$env:LIB\samples.db")) { throw "the results are gone" }

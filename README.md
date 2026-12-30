@@ -1,15 +1,15 @@
 <h1>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/logo/logo-dark.svg">
-    <img alt="SampleCompass" src="docs/logo/logo-light.svg" width="480">
+    <img alt="SampleKompass" src="docs/logo/logo-light.svg" width="480">
   </picture>
 </h1>
 
 **You have a huge sample library, but you don't know what's in it, and Claude can't help you find anything.**
 
-SampleCompass listens to every sample you own and sorts the whole library automatically: what each sound is, whether it's
+SampleKompass listens to every sample you own and sorts the whole library automatically: what each sound is, whether it's
 a loop or a one-shot, its tempo, key, root note and loudness. Then you ask Claude in plain words, and it finds the right
-samples and tells you where they are, ready to drop into your DAW project.
+samples and tells you where they are, ready to drop into your DAW project. (Until December 2026 it was called SampleCompass.)
 
 Things you can ask:
 
@@ -35,7 +35,7 @@ and key, not the audio.
 
 ## Your library can keep changing
 
-Run SampleCompass again whenever something changed. It does only what is new and leaves finished results alone:
+Run SampleKompass again whenever something changed. It does only what is new and leaves finished results alone:
 
 - **New packs** are analyzed.
 - **Added or replaced files** in a finished pack are analyzed, just those, not the whole pack.
@@ -47,7 +47,7 @@ If you ever want a clean start, you can have one pack or the whole library analy
 
 ## Everything you can search on
 
-SampleCompass works out all of this for each sample, where it applies: a kick has no lyrics and a loop has no root note.
+SampleKompass works out all of this for each sample, where it applies: a kick has no lyrics and a loop has no root note.
 You can combine them: "dark bass loops in F minor at 174 BPM, longer than 4 bars".
 
 **What it is**
@@ -155,13 +155,13 @@ then, you build it from source.
 **Steps** (in PowerShell; replace `D:\Samples` with your folder)
 
 ```powershell
-git clone https://github.com/dragankoz/SampleCompass
-cd SampleCompass
+git clone https://github.com/dragankoz/SampleKompass
+cd SampleKompass
 powershell -ExecutionPolicy Bypass -File scripts\setup-windows.ps1    # Python, PyTorch, helper programs
 
 cd app
 dotnet publish -c Release -o bin\publish
-bin\publish\SampleCompass.exe run --backend windows --root D:\Samples
+bin\publish\SampleKompass.exe run --backend windows --root D:\Samples
 ```
 
 For genre, mood, instruments, lyrics and MIDI (stage 2), add `-Stage2` to the setup command and `--stage2` to `run`.
@@ -174,14 +174,14 @@ were added, changed or removed, run the same command again. Add `--pack "NAME"` 
 **Connect Claude Code** (still in the `app` folder)
 
 ```powershell
-claude mcp add --scope user sample-library -- "$PWD\bin\publish\SampleCompass.exe" serve --root D:\Samples
+claude mcp add --scope user sample-library -- "$PWD\bin\publish\SampleKompass.exe" serve --root D:\Samples
 ```
 
 For the Claude desktop app, add this to `%APPDATA%\Claude\claude_desktop_config.json` with your own paths, then restart it:
 
 ```json
 { "mcpServers": { "sample-library": {
-    "command": "C:\\path\\to\\SampleCompass\\app\\bin\\publish\\SampleCompass.exe",
+    "command": "C:\\path\\to\\SampleKompass\\app\\bin\\publish\\SampleKompass.exe",
     "args": ["serve", "--root", "D:\\Samples"] } } }
 ```
 
@@ -205,14 +205,14 @@ Nobody has used it on a real library or with Claude on a Mac yet. Try it on one 
 **Steps** (in Terminal; replace `~/Samples` with your folder)
 
 ```bash
-git clone https://github.com/dragankoz/SampleCompass
-cd SampleCompass
+git clone https://github.com/dragankoz/SampleKompass
+cd SampleKompass
 scripts/setup-mac.sh --stage2      # leave out --stage2 for tempo, key and categories only
 
 cd app
 dotnet publish -c Release -o bin/publish
-bin/publish/SampleCompass run --root ~/Samples --stage2
-claude mcp add --scope user sample-library -- "$PWD/bin/publish/SampleCompass" serve --root ~/Samples
+bin/publish/SampleKompass run --root ~/Samples --stage2
+claude mcp add --scope user sample-library -- "$PWD/bin/publish/SampleKompass" serve --root ~/Samples
 ```
 
 The last line connects Claude Code. For the Claude desktop app, add the same block as on Windows, with your Mac paths, to
@@ -236,7 +236,7 @@ Everything above works without these.
 | - Basic Pitch | MIDI of melodies and chords | |
 | - ADTOF | Drum MIDI and drum patterns | |
 
-**REX library:** at each run, SampleCompass says whether RX2 files can be read. It doesn't include the library, but on Windows
+**REX library:** at each run, SampleKompass says whether RX2 files can be read. It doesn't include the library, but on Windows
 it finds the copy that some music programs install:
 
 - **Free: [Kontakt 8 Player](https://www.native-instruments.com/products/kontakt-player)** by Native Instruments installs it.
@@ -260,7 +260,7 @@ On a Mac, after `setup-mac.sh --stage2`: `cd analyzer`, then
 ### DAW connectors
 
 These separate projects let Claude control a DAW, so it can put a sample it found straight into your project. **None of
-them has been tested with SampleCompass.** The table goes by what each project's own page said in December 2026.
+them has been tested with SampleKompass.** The table goes by what each project's own page said in December 2026.
 
 | DAW | Connector | Loads an audio file into the project? |
 |---|---|---|
@@ -288,7 +288,7 @@ Details for developers: [AGENTS.md](AGENTS.md).
 
 ## Licence
 
-SampleCompass is free software under the GNU Affero General Public License, version 3 ([LICENSE](LICENSE)). That is
+SampleKompass is free software under the GNU Affero General Public License, version 3 ([LICENSE](LICENSE)). That is
 [Essentia](https://github.com/MTG/essentia)'s licence, and the Windows helper is built from Essentia.
 
 Other people's parts keep their own terms:

@@ -14,7 +14,7 @@ internal static class Runner
         // Checked before any work, so a long run doesn't stop halfway.
         var native = direct ? NativeAnalyzer(o.Analyzer) : "";
         if (direct && o.Stage2 && Installed.Here && !Installed.State.Stage2)
-            throw new InvalidOperationException("the models for genre, lyrics and MIDI are not installed: run SampleCompass setup --stage2 first");
+            throw new InvalidOperationException("the models for genre, lyrics and MIDI are not installed: run SampleKompass setup --stage2 first");
         if (direct && o.Stage2 && !File.Exists(Path.Combine(native, ".venv", SitePackages, "basic_pitch", "__init__.py")))
             throw new FileNotFoundException($"stage 2 is not set up: run {SetupScript} {(OperatingSystem.IsWindows() ? "-Stage2" : "--stage2")} first");
 
@@ -123,7 +123,7 @@ internal static class Runner
             if (File.Exists(Path.Combine(d.FullName, "analyzer", "sa", "cli.py"))) dir = Path.Combine(d.FullName, "analyzer");
         if (dir is null) throw new DirectoryNotFoundException("analyzer folder not found: pass it with --analyzer");
         if (!File.Exists(NativePython(dir)))
-            throw new FileNotFoundException(Installed.Here ? "run SampleCompass setup first" : $"no Python environment in {dir}: run {SetupScript} first");
+            throw new FileNotFoundException(Installed.Here ? "run SampleKompass setup first" : $"no Python environment in {dir}: run {SetupScript} first");
         return dir;
     }
 

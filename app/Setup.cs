@@ -8,10 +8,10 @@ using System.Text.Json;
 namespace SampleIndex;
 
 /// <summary>
-/// Where an installed copy (installer/SampleCompass.iss, installer/build-mac.sh) keeps its parts. Everything is in the
+/// Where an installed copy (installer/SampleKompass.iss, installer/build-mac.sh) keeps its parts. Everything is in the
 /// installation folder: analyzer, native, scripts and tools\uv.exe come with the installer; python, analyzer\.venv, models
 /// and downloads are filled by 'setup'. A build from source has no tools\uv.exe and is set up by scripts\setup-* instead.
-/// On a Mac that folder is ~/Library/Application Support/SampleCompass; the app in ~/Applications only opens it in Terminal.
+/// On a Mac that folder is ~/Library/Application Support/SampleKompass; the app in ~/Applications only opens it in Terminal.
 /// </summary>
 internal static class Installed
 {
@@ -26,7 +26,12 @@ internal static class Installed
     public sealed record SetupState(string Packages = "", string Device = "", bool Basic = false, bool Stage2 = false);
 
     static string StatePath => Path.Combine(Home, "setup.json");
-    static string SettingsPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SampleCompass", "settings.json");
+    static string SettingsPath => Settings("SampleKompass");
+    static string Settings(string folder) => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), folder, "settings.json");
+
+    /// <summary>The name up to version 0.1.6. An update stays in its folder, still finds its settings, and keeps a program with
+    /// this name, because Claude's settings may start it.</summary>
+    public const string OldName = "SampleCompass";
 
     public static SetupState State
     {
@@ -39,7 +44,7 @@ internal static class Installed
     /// <summary>The sample folder chosen in the guided window; null before that.</summary>
     public static string? SavedRoot
     {
-        get => Here ? Read<UserSettings>(SettingsPath)?.Root : null;
+        get => Here ? (Read<UserSettings>(SettingsPath) ?? Read<UserSettings>(Settings(OldName)))?.Root : null;
         set
         {
             Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
@@ -104,7 +109,7 @@ internal static class Setup
             throw new InvalidOperationException("'setup' belongs to the installed program; this copy was built from source. Use "
                 + (OperatingSystem.IsWindows() ? @"scripts\setup-windows.ps1" : "scripts/setup-mac.sh"));
         if (Mac && o.Device == "nvidia") throw new ArgumentException("--device nvidia only exists on Windows");
-        using var mutex = new Mutex(true, @"Local\SampleCompassSetup", out bool first);
+        using var mutex = new Mutex(true, @"Local\SampleKompassSetup", out bool first);
         if (!first) throw new InvalidOperationException("setup is already running in another window");
 
         var state = Installed.State;

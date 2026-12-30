@@ -1,11 +1,11 @@
 #!/bin/bash
-# Builds installer/output/SampleCompass-<version>-mac.pkg on a Mac, also on an Intel one. Needs the .NET 11 SDK, Xcode or its
+# Builds installer/output/SampleKompass-<version>-mac.pkg on a Mac, also on an Intel one. Needs the .NET 11 SDK, Xcode or its
 # command line tools, uv and Git. The package is not signed: that needs a paid Apple Developer account.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 [ "$(uname -s)" = "Darwin" ] || { echo "this needs a Mac" >&2; exit 1; }
-version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' app/SampleCompass.csproj)
+version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' app/SampleKompass.csproj)
 payload=installer/payload
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 rm -rf "$payload"
@@ -39,15 +39,15 @@ unzip -q -j "$work/uv.zip" '*/scripts/uv' -d "$payload/tools"
 chmod 755 "$payload/tools/uv"
 
 # The app: only a door to the program. Its files never change after the installation, so macOS keeps accepting it.
-app="$work/apps/SampleCompass.app"
+app="$work/apps/SampleKompass.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp installer/mac/SampleCompass.icns "$app/Contents/Resources/"
+cp installer/mac/SampleKompass.icns "$app/Contents/Resources/"
 sed "s/{VERSION}/$version/" installer/mac/Info.plist > "$app/Contents/Info.plist"
-clang -Os -Wall -Werror -arch arm64 -mmacosx-version-min=15.0 -o "$app/Contents/MacOS/SampleCompass" installer/mac/launcher.c
+clang -Os -Wall -Werror -arch arm64 -mmacosx-version-min=15.0 -o "$app/Contents/MacOS/SampleKompass" installer/mac/launcher.c
 codesign --force --sign - "$app"
 
 # Apple Silicon starts only programs with at least a signature without a name
-for f in "$payload/SampleCompass" "$payload/tools/uv" "$app"; do codesign --verify "$f"; done
+for f in "$payload/SampleKompass" "$payload/tools/uv" "$app"; do codesign --verify "$f"; done
 
 # Two parts, each for exactly one folder, so that the package says nothing about ~/Library itself. ~/Applications can be
 # created by it; macOS makes that folder private, so it is private here too.
@@ -55,14 +55,14 @@ chmod 700 "$work/apps"
 pkgbuild --analyze --root "$work/apps" "$work/apps.plist"
 /usr/libexec/PlistBuddy -c "Set :0:BundleIsRelocatable false" -c "Set :0:BundleIsVersionChecked false" "$work/apps.plist"
 pkgbuild --root "$work/apps" --component-plist "$work/apps.plist" --install-location /Applications \
-    --identifier io.github.dragankoz.samplecompass.app --version "$version" "$work/app.pkg"
-pkgbuild --root "$payload" --install-location "/Library/Application Support/SampleCompass" \
-    --identifier io.github.dragankoz.samplecompass.program --version "$version" "$work/program.pkg"
+    --identifier io.github.dragankoz.samplekompass.app --version "$version" "$work/app.pkg"
+pkgbuild --root "$payload" --install-location "/Library/Application Support/SampleKompass" \
+    --identifier io.github.dragankoz.samplekompass.program --version "$version" "$work/program.pkg"
 
 mkdir "$work/resources"
 cp LICENSE "$work/resources/LICENSE.txt"
 cp installer/mac/conclusion.txt installer/mac/background-*.png "$work/resources/"
 sed "s/{VERSION}/$version/g" installer/mac/distribution.xml > "$work/distribution.xml"
 productbuild --distribution "$work/distribution.xml" --package-path "$work" --resources "$work/resources" \
-    "installer/output/SampleCompass-$version-mac.pkg"
+    "installer/output/SampleKompass-$version-mac.pkg"
 ls -l installer/output

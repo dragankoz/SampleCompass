@@ -6,29 +6,29 @@ namespace SampleIndex;
 internal static class Program
 {
     /// <summary>Name and version, from the project file.</summary>
-    public static readonly string Title = $"SampleCompass {typeof(Program).Assembly.GetName().Version!.ToString(3)}";
+    public static readonly string Title = $"SampleKompass {typeof(Program).Assembly.GetName().Version!.ToString(3)}";
 
     static readonly string Usage = $"""
         {Title} - sample library tools
 
         Usage:
-          SampleCompass rex   [--root J:\Wav] [--pack NAME]... [--force]
+          SampleKompass rex   [--root J:\Wav] [--pack NAME]... [--force]
               Decode RX2 files with the REX library into <root>\_analysis\rex\ (needed before analysis).
-          SampleCompass run   [--root J:\Wav] [--pack NAME]... [--stage2] [--redo] [--workers N]
+          SampleKompass run   [--root J:\Wav] [--pack NAME]... [--stage2] [--redo] [--workers N]
               Decode RX2, run the analyzer on every pack (or the named ones), then build the index.
-          SampleCompass index [--root J:\Wav] [--db PATH]
+          SampleKompass index [--root J:\Wav] [--db PATH]
               Build the SQLite index (default <root>\samples.db) from every pack's metadata.json.
-          SampleCompass serve [--root J:\Wav] [--db PATH] [--selftest]
+          SampleKompass serve [--root J:\Wav] [--db PATH] [--selftest]
               MCP server (stdio) for searching the index. --selftest checks the CLAP text model and exits.
 
         Only in the installed program; without a command it opens a window that guides you through all of it:
-          SampleCompass setup [--stage2] [--device nvidia|cpu]
+          SampleKompass setup [--stage2] [--device nvidia|cpu]
               Download Python, PyTorch and the models. --stage2 adds the models for genre, lyrics and MIDI.
-          SampleCompass connect [--root PATH] [--force]
+          SampleKompass connect [--root PATH] [--force]
               Add the MCP server to the Claude desktop app. --force replaces an entry of another program.
-          SampleCompass disconnect
+          SampleKompass disconnect
               Remove it again. The uninstaller does this, with --force to also stop this program's other processes.
-          SampleCompass uninstall
+          SampleKompass uninstall
               Mac only: remove the program and everything setup downloaded. The results next to your samples stay.
 
         Options:
