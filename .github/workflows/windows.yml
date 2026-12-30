@@ -288,8 +288,8 @@ jobs:
           if (-not (Test-Path "$env:APP\SampleKompass.exe")) { throw "not installed in the old folder" }
           foreach ($f in "dll", "deps.json", "runtimeconfig.json") { if (Test-Path "$env:APP\SampleCompass.$f") { throw "old $f left" } }
           $menu = "Microsoft\Windows\Start Menu\Programs"
-          $links = Get-ChildItem "$env:APPDATA\$menu", "$env:ProgramData\$menu" -Recurse -Filter Sample*.lnk; $links.FullName
-          if (@($links).Count -ne 1 -or $links[0].Name -ne "SampleKompass.lnk") { throw "Start menu" }
+          $links = Get-ChildItem "$env:APPDATA\$menu", "$env:ProgramData\$menu" -Recurse -Filter "Sample?ompass.lnk"; $links.FullName
+          if (@($links).Count -ne 1 -or @($links)[0].Name -ne "SampleKompass.lnk") { throw "Start menu" }
           $u = @(Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*, HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object { $_.DisplayName -match "Sample[CK]ompass" })
           $u.DisplayName
           if ($u.Count -ne 1 -or $u[0].DisplayName -notmatch "SampleKompass") { throw "installed programs" }
