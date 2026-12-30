@@ -40,4 +40,4 @@ try {
         if ($LASTEXITCODE) { throw "a stage 2 model does not work (see above)" }
     }
 } finally { Pop-Location }
-"Ready: SampleCompass.exe run --backend windows" + $(if ($Stage2) { " --stage2" })
+"Ready: SampleKompass.exe run --backend windows" + $(if ($Stage2) { " --stage2" })

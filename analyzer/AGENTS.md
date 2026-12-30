@@ -1,6 +1,6 @@
 # sample-analyzer
 
-> Now the `analyzer/` folder of SampleCompass. What changed is in `../AGENTS.md`; paths below describe the original setup.
+> Now the `analyzer/` folder of SampleKompass. What changed is in `../AGENTS.md`; paths below describe the original setup.
 
 The analysis half of a two-repo system that makes a ~137k-file sample library (`J:\Wav`) searchable from Claude.
 This repo (Python, runs in WSL2 Ubuntu-26.04 on the GPU) listens to every sample and writes what it finds

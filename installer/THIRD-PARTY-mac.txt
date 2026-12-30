@@ -1,5 +1,5 @@
-SampleCompass is free software under the GNU Affero General Public License, version 3 (LICENSE.txt).
-The complete source of this version: https://github.com/dragankoz/SampleCompass/tree/{COMMIT}
+SampleKompass is free software under the GNU Affero General Public License, version 3 (LICENSE.txt).
+The complete source of this version: https://github.com/dragankoz/SampleKompass/tree/{COMMIT}
 
 Included in the installer
 - .NET 11 runtime and libraries, Microsoft.Data.Sqlite, ONNX Runtime (Microsoft): MIT. https://github.com/dotnet, https://github.com/microsoft/onnxruntime

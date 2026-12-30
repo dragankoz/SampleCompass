@@ -6,8 +6,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Version>0.1.6</Version>
-    <AssemblyName>SampleCompass</AssemblyName>
+    <Version>0.1.7</Version>
+    <AssemblyName>SampleKompass</AssemblyName>
     <RootNamespace>SampleIndex</RootNamespace>
     <ApplicationIcon>icon.ico</ApplicationIcon>
     <!-- Windows (also when cross-building on Linux), or Apple Silicon when built on a Mac; -r picks another. -->

@@ -29,4 +29,4 @@ if [ "${1:-}" = "--stage2" ]; then
     .venv/bin/python ../scripts/fetch_essentia_models.py     # genre, mood, instruments
     .venv/bin/python -m sa.ml.stage2 --check                 # also downloads MERT and Whisper, about 2 GB
 fi
-echo "Ready: SampleCompass run --root <your sample folder>${1:+ $1}"
+echo "Ready: SampleKompass run --root <your sample folder>${1:+ $1}"

@@ -1,8 +1,8 @@
 """End-to-end check with generated sounds whose tempo, key and notes are known. No real samples needed.
 
   python scripts/smoke_test.py make  <folder>                    write a small sample library (downloads one speech clip)
-  SampleCompass run --root <folder> [--stage2]
-  python scripts/smoke_test.py check <folder> <SampleCompass>    compare the results and query the MCP server
+  SampleKompass run --root <folder> [--stage2]
+  python scripts/smoke_test.py check <folder> <SampleKompass>    compare the results and query the MCP server
 
 Run it with the analyzer's Python (it uses numpy and soundfile).
 """

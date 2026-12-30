@@ -31,7 +31,7 @@ internal static class Guide
                       3  Connect to Claude
                       4  {(state.Stage2 && state.Basic ? "Check the installation" : state.Basic ? "Add genre, mood, instruments, lyrics and MIDI (about 2.5 GB)" : "Finish the setup")}
                       5  Analyze a pack again from scratch
-                    {(Mac ? "  6  Uninstall SampleCompass\n" : "")}  0  Close
+                    {(Mac ? "  6  Uninstall SampleKompass\n" : "")}  0  Close
                     """);
                 switch (Ask("Your choice:"))
                 {
@@ -42,7 +42,7 @@ internal static class Guide
                     case "4": Try(() => { if (!state.Basic) FirstStart(); else { RunSetup(true); if (state.Stage2) Setup.Check(); } }); break;
                     case "6" when Mac:
                         bool gone = false;
-                        Try(() => gone = Yes($"Remove SampleCompass and everything in {Installed.Home}? Your samples and their results stay.", false) && MacUninstall.Run() == 0);
+                        Try(() => gone = Yes($"Remove SampleKompass and everything in {Installed.Home}? Your samples and their results stay.", false) && MacUninstall.Run() == 0);
                         if (gone) return 0;
                         break;
                     case "0" or "q": return 0;
@@ -83,9 +83,9 @@ internal static class Guide
         var device = gpu ? "nvidia" : "cpu";
         Console.WriteLine($"""
 
-            Before the first use, SampleCompass downloads Python, PyTorch and the models that listen to your samples.
+            Before the first use, SampleKompass downloads Python, PyTorch and the models that listen to your samples.
             Everything goes into {Installed.Home}
-            and is removed again when you uninstall SampleCompass.
+            and is removed again when you uninstall SampleKompass.
 
             {(Mac ? "On a Mac, the analysis runs on the processor." : $"Graphics card: {why}.")}
 
@@ -100,7 +100,7 @@ internal static class Guide
         if (!Yes("Start the download?", true)) return;
         RunSetup(full);
         if (ChooseFolder()) Analyze();
-        if (Installed.SavedRoot is not null && Yes("\nConnect SampleCompass to Claude now?", true)) Connect();
+        if (Installed.SavedRoot is not null && Yes("\nConnect SampleKompass to Claude now?", true)) Connect();
     }
 
     static void RunSetup(bool stage2) => Setup.Run(Options.Parse(stage2 ? ["--stage2"] : [], needRoot: false));
@@ -110,7 +110,7 @@ internal static class Guide
         Console.WriteLine($"""
 
             Which folder holds your samples? Each pack must be a folder of its own directly inside it, like {(Mac ? "/Users/you/Samples/<pack>/..." : @"D:\Samples\<pack>\...")}
-            Your audio files are never changed. SampleCompass adds a metadata.json to each pack, and a folder _analysis and the
+            Your audio files are never changed. SampleKompass adds a metadata.json to each pack, and a folder _analysis and the
             file samples.db next to the packs.{(Mac ? "\nIf macOS asks whether Terminal may open the folder, allow it." : "")}
             """);
         while (true)
@@ -152,11 +152,11 @@ internal static class Guide
         try
         {
             if (!Library.PackDirs(path).Any()) return "There are no folders in it. Each pack must be a folder of its own.";
-            var test = Path.Combine(path, $".samplecompass-{Guid.NewGuid():N}");
+            var test = Path.Combine(path, $".samplekompass-{Guid.NewGuid():N}");
             File.WriteAllText(test, "");
             File.Delete(test);
         }
-        catch (Exception e) when (e is UnauthorizedAccessException or IOException) { return $"SampleCompass can't write there: {e.Message}"; }
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException) { return $"SampleKompass can't write there: {e.Message}"; }
         return null;
     }
 
